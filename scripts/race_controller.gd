@@ -58,6 +58,8 @@ var _respawn_pos: Vector3 = Vector3.ZERO
 var _respawn_basis: Basis = Basis.IDENTITY
 var _emp_ring: MeshInstance3D = null
 var _slipstream_cd: float = 0.0
+var _shortcut_pts: Array[Vector3] = []
+var _shortcut_paths: Array = []
 var _air_mission_accum: float = 0.0
 var _ghost_node: Node3D = null
 var _ghost_playback: Array = []
@@ -445,8 +447,8 @@ func _build_track_from_data() -> void:
 			var road_inst := road_scn.instantiate()
 			track_holder.add_child(road_inst)
 			_configure_road_collisions(road_inst)
-			if _track_id in ["forest", "mountain", "volcano", "beach", "freezer", "neon"]:
-				# Hide plain colored toy barrier walls; replaced with themed fences / guardrails / boardwalks / neon barriers
+			if _track_id in ["forest", "mountain", "volcano", "beach", "freezer", "neon", "kitchen"]:
+				# Hide plain colored toy barrier walls; replaced with themed fences / guardrails / boardwalks / neon barriers / painted curbs
 				TrackEnvironmentBuilder.hide_road_rail_visuals(road_inst)
 			var road_mesh := road_inst.find_child("TrackRoad*", true, false) as MeshInstance3D
 			if road_mesh:
@@ -590,6 +592,12 @@ func _build_track_from_data() -> void:
 		car.set_road_centerline(_road_path_pts)
 
 	var sc_data := TrackEnvironmentBuilder.build_track_shortcuts(track_holder, _track_id, _road_path_pts, _waypoints_data.get("checkpoints", []))
+	_shortcut_pts.clear()
+	for sp in sc_data.get("shortcut_pts", []):
+		_shortcut_pts.append(sp)
+	_shortcut_paths = sc_data.get("shortcut_paths", [])
+	if car and car.has_method("set_shortcut_paths"):
+		car.set_shortcut_paths(_shortcut_paths)
 	_build_tall_barrier_walls(sc_data.get("skip_segs", {}))
 	match _track_id:
 		"forest":
@@ -639,6 +647,22 @@ func _build_track_from_data() -> void:
 		cp.checkpoint_reached.connect(_on_checkpoint_reached)
 		track_holder.add_child(cp)
 
+	# Spawn linked shortcut checkpoint timing gates for shortcuts spanning 1 intermediate checkpoint
+	for ec in sc_data.get("extra_checkpoints", []):
+		if not (ec is Dictionary):
+			continue
+		var cp_sc := SCENE_CHECKPOINT.instantiate()
+		var ep: Vector3 = ec["pos"]
+		var ef: Vector3 = ec["fwd"]
+		var er: Vector3 = ec["right"]
+		var ebasis := Basis(er, Vector3.UP, -ef).orthonormalized().scaled_local(Vector3(0.74, 0.85, 0.85))
+		cp_sc.transform = Transform3D(ebasis, ep)
+		cp_sc.checkpoint_index = int(ec["idx"])
+		cp_sc.is_finish_line = false
+		cp_sc.track_theme = _track_id
+		cp_sc.checkpoint_reached.connect(_on_checkpoint_reached)
+		track_holder.add_child(cp_sc)
+
 	# Spawn Boost Pads (flat chevron pads snapped flush onto asphalt via physics raycast on frame 1)
 	_pending_road_snaps.clear()
 	_snaps_done = false
@@ -654,7 +678,10 @@ func _build_track_from_data() -> void:
 	var szs: Array = _waypoints_data.get("slow_zones", [])
 	for i in range(szs.size()):
 		var sz := SCENE_SLOW_ZONE.instantiate()
-		var xf := _wp_to_xform(szs[i], 0.012, 2.5 if i % 2 == 0 else -2.5)
+		var sz_off := 2.5 if i % 2 == 0 else -2.5
+		var xf := _wp_to_xform(szs[i], 0.012, sz_off)
+		if TrackEnvironmentBuilder.min_shortcut_clearance_xz(xf.origin) < 6.2:
+			xf = _wp_to_xform(szs[i], 0.012, -sz_off)
 		sz.transform = xf
 		sz.track_theme = _track_id
 		track_holder.add_child(sz)
@@ -698,6 +725,9 @@ func _build_track_from_data() -> void:
 			var right := fwd.cross(Vector3.UP).normalized()
 			var basis := Basis(right, Vector3.UP, -fwd).orthonormalized()
 			var side_sign := 1.0 if (oi % 2 == 0) else -1.0
+			# Keep shortcut entrances/exits unobstructed by moving obstacles onto the opposite main-road lane if needed
+			if TrackEnvironmentBuilder.is_shortcut_gap_at(idx, side_sign) or TrackEnvironmentBuilder.min_shortcut_clearance_xz(p0 + right * (side_sign * 3.15)) < 6.8:
+				side_sign = -side_sign
 			# Keep wide clear passing lane (>6.5m) while making themed blockers clearly visible & fun to dodge!
 			var pos := p0 + right * (side_sign * 3.15) + Vector3.UP * 0.72
 			var blk := SCENE_BLOCK.instantiate()
@@ -787,17 +817,25 @@ func _configure_road_collisions(road_inst: Node) -> void:
 			continue
 		var pname: String = String(sb.get_parent().name) if sb.get_parent() else ""
 		if sb.name.begins_with("TrackRails") or pname.begins_with("TrackRails"):
-			# Put side rails on layer 2 so car suspension rays (mask 1) never push off rails
-			sb.collision_layer = 2
-			sb.collision_mask = 0
-			sb.physics_material_override = rail_phys
+			if _track_id == "bedroom":
+				# Bedroom uses TrackRails from its GLB as boundary rails (no generated TallSafetyBarriers)
+				sb.collision_layer = 2
+				sb.collision_mask = 0
+				sb.physics_material_override = rail_phys
+			else:
+				# Generated TallSafetyBarriers handle layer-2 walls with open shortcut junctions; disable legacy GLB TrackRails wall
+				sb.collision_layer = 0
+				sb.collision_mask = 0
+				for cs in sb.find_children("*", "CollisionShape3D", true, false):
+					if cs is CollisionShape3D:
+						(cs as CollisionShape3D).disabled = true
 		else:
 			sb.collision_layer = 1
 			sb.collision_mask = 0
 
 
 func _build_tall_barrier_walls(skip_segs: Dictionary = {}) -> void:
-	if _road_path_pts.size() < 4:
+	if _road_path_pts.size() < 12:
 		return
 	var wall_body := StaticBody3D.new()
 	wall_body.name = "TallSafetyBarriers"
@@ -1301,6 +1339,16 @@ func _update_offtrack_guidance() -> void:
 	var dz := cp.z - nearest.z
 	var best_dist_sq := dx * dx + dz * dz
 
+	var on_shortcut := false
+	for sp in _shortcut_pts:
+		var sdx := cp.x - sp.x
+		var sdz := cp.z - sp.z
+		var sd2 := sdx * sdx + sdz * sdz
+		if sd2 < best_dist_sq:
+			best_dist_sq = sd2
+			if sd2 <= 84.64:
+				on_shortcut = true
+
 	var next_pt := _road_path_pts[(best_idx + 2) % _road_path_pts.size()]
 	var road_fwd := Vector3(next_pt.x - nearest.x, 0.0, next_pt.z - nearest.z)
 	if road_fwd.length_squared() < 0.01:
@@ -1322,7 +1370,7 @@ func _update_offtrack_guidance() -> void:
 		var dir_msg := "◀ ROAD LEFT  (PRESS R TO RESPAWN)" if side < -0.15 else ("ROAD RIGHT ▶  (PRESS R TO RESPAWN)" if side > 0.15 else "▲ ROAD AHEAD  (PRESS R TO RESPAWN)")
 		if hud.has_method("update_offtrack_guide"):
 			hud.update_offtrack_guide(true, dir_msg)
-	elif car_fwd.dot(road_fwd) < -0.45 and car.current_speed > 3.5:
+	elif not on_shortcut and car_fwd.dot(road_fwd) < -0.45 and car.current_speed > 3.5:
 		if hud.has_method("update_offtrack_guide"):
 			hud.update_offtrack_guide(true, "WRONG WAY — TURN AROUND!")
 	else:

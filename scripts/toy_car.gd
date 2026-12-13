@@ -113,6 +113,7 @@ var _wheel_base_offsets: Array[Vector3] = []
 var _wall_slide_timer: float = 0.0
 var _wall_normal_last: Vector3 = Vector3.ZERO
 var _road_pts: Array[Vector3] = []
+var _shortcut_paths: Array = []
 var _last_road_idx: int = 0
 var _hyper_emit_cd: float = 0.0
 
@@ -120,6 +121,10 @@ var _hyper_emit_cd: float = 0.0
 func set_road_centerline(pts: Array[Vector3]) -> void:
 	_road_pts = pts.duplicate()
 	_last_road_idx = 0
+
+
+func set_shortcut_paths(paths: Array) -> void:
+	_shortcut_paths = paths.duplicate()
 
 
 func _get_nearest_track_fwd(pos: Vector3) -> Vector3:
@@ -151,6 +156,26 @@ func _get_nearest_track_fwd(pos: Vector3) -> Vector3:
 				best_d2 = d2
 				best_idx = i
 	_last_road_idx = best_idx
+	if not _shortcut_paths.is_empty():
+		var best_sc_d2 := best_d2
+		var best_sc_fwd := Vector3.ZERO
+		for sc_path in _shortcut_paths:
+			if not (sc_path is Array):
+				continue
+			var pts_arr: Array = sc_path
+			for si in range(pts_arr.size() - 1):
+				var sp: Vector3 = pts_arr[si]
+				var dx := pos.x - sp.x
+				var dz := pos.z - sp.z
+				var d2 := dx * dx + dz * dz
+				if d2 < best_sc_d2:
+					best_sc_d2 = d2
+					var np: Vector3 = pts_arr[si + 1]
+					var svec := Vector3(np.x - sp.x, 0.0, np.z - sp.z)
+					if svec.length_squared() > 0.001:
+						best_sc_fwd = svec.normalized()
+		if best_sc_fwd.length_squared() > 0.5 and best_sc_d2 < 36.0:
+			return best_sc_fwd
 	var p0 := _road_pts[best_idx]
 	var p1 := _road_pts[(best_idx + 1) % n]
 	var seg := Vector3(p1.x - p0.x, 0.0, p1.z - p0.z)

@@ -151,6 +151,8 @@ static func apply(track_holder: Node3D, track_id: String, road_pts: Array[Vector
 		var offset := _rng.randf_range(8.6, 14.4)
 		var along := _rng.randf_range(-1.8, 1.8)
 		var pos := p + side * dir * offset + tangent * along
+		if TrackEnvironmentBuilder.min_shortcut_clearance_xz(pos) < 8.5:
+			continue
 		pos.y = p.y - _rng.randf_range(0.12, 0.22)
 		var yaw := atan2(tangent.x, tangent.z) + _rng.randf_range(-0.65, 0.65)
 		var lean_x := _rng.randf_range(-0.055, 0.055)

@@ -47,7 +47,7 @@ static func _min_road_clearance_xz(pos: Vector3, road_pts: Array[Vector3]) -> fl
 		var d2 := dx * dx + dz * dz
 		if d2 < best_sq:
 			best_sq = d2
-	return sqrt(best_sq)
+	return minf(sqrt(best_sq), TrackEnvironmentBuilder.min_shortcut_clearance_xz(pos))
 
 
 static func _make_matte_mat(key: String, col: Color, roughness: float = 0.84, metallic: float = 0.0) -> StandardMaterial3D:
@@ -904,10 +904,11 @@ static func populate_kitchen(track_holder: Node3D, env_inst: Node, road_pts: Arr
 				# Spilled cereal bowl + toasted cereal rings + wooden rolling pin shoulder barrier
 				_spawn_spilled_cereal_bowl(root, vpos, rot_y, prop_scale * 0.60, Color(0.92, 0.44, 0.18), crumb_xforms)
 				var pin_pos := p0 + right * (outer_side * 6.85) + Vector3.UP * 0.42
-				var pb := Basis(right, Vector3.UP, -fwd).orthonormalized().rotated(right, PI * 0.5)
-				pin_body_xforms.append(Transform3D(pb.scaled_local(Vector3(0.85, 4.2, 0.85)), pin_pos))
-				for hs: float in [-2.6, 2.6]:
-					pin_handle_xforms.append(Transform3D(pb.scaled_local(Vector3(0.34, 1.1, 0.34)), pin_pos + fwd * hs))
+				if not TrackEnvironmentBuilder.is_shortcut_gap_at(i, outer_side) and TrackEnvironmentBuilder.min_shortcut_clearance_xz(pin_pos) >= 8.2:
+					var pb := Basis(right, Vector3.UP, -fwd).orthonormalized().rotated(right, PI * 0.5)
+					pin_body_xforms.append(Transform3D(pb.scaled_local(Vector3(0.85, 4.2, 0.85)), pin_pos))
+					for hs: float in [-2.6, 2.6]:
+						pin_handle_xforms.append(Transform3D(pb.scaled_local(Vector3(0.34, 1.1, 0.34)), pin_pos + fwd * hs))
 			3:
 				# Upright cereal box + silver fork/spoon landmark
 				_spawn_cereal_box(root, vpos, rot_y, 2.1 * prop_scale * 0.60, Color(0.92, 0.22, 0.18), Color(1.0, 0.84, 0.16), true)
@@ -922,13 +923,14 @@ static func populate_kitchen(track_holder: Node3D, env_inst: Node, road_pts: Arr
 					cheese_xforms.append(Transform3D(cb, ch_pos))
 					cheese_hole_xforms.append(Transform3D(cb.scaled_local(Vector3(0.30, 0.18, 0.30)), ch_pos + Vector3.UP * (0.68 * cs2)))
 
-		if p0.y > 7.5 and i % 9 == 0:
+		if p0.y > 7.5 and i % 9 == 0 and not TrackEnvironmentBuilder.is_shortcut_gap_at(i, outer_side):
 			var cloth_pos := p0 + right * (outer_side * 6.55) + Vector3.UP * 0.15
-			var cb := Basis(right * outer_side, Vector3.UP, -fwd * outer_side).orthonormalized().scaled_local(Vector3(6.8, minf(p0.y + 0.8, 9.5), 1.0))
-			if i % 2 == 0:
-				cloth_red_xforms.append(Transform3D(cb, cloth_pos))
-			else:
-				cloth_blue_xforms.append(Transform3D(cb, cloth_pos))
+			if TrackEnvironmentBuilder.min_shortcut_clearance_xz(cloth_pos) >= 8.2:
+				var cb := Basis(right * outer_side, Vector3.UP, -fwd * outer_side).orthonormalized().scaled_local(Vector3(6.8, minf(p0.y + 0.8, 9.5), 1.0))
+				if i % 2 == 0:
+					cloth_red_xforms.append(Transform3D(cb, cloth_pos))
+				else:
+					cloth_blue_xforms.append(Transform3D(cb, cloth_pos))
 
 	# 5. Giant Wooden Rolling-Pin Archways framing straights (grounded cleanly down to y = -1.0)
 	for arch_idx in [14, 58]:

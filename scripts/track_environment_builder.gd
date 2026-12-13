@@ -34,10 +34,26 @@ static var _mat_cache: Dictionary = {}
 static var _mesh_cache: Dictionary = {}
 static var _shared_lava_mat: Material = null
 static var _active_shortcut_skips: Dictionary = {}
+static var _active_shortcut_pts: Array[Vector3] = []
 
 
 static func set_active_shortcut_skips(skips: Dictionary) -> void:
 	_active_shortcut_skips = skips
+
+
+static func set_active_shortcut_data(skips: Dictionary, pts: Array[Vector3]) -> void:
+	_active_shortcut_skips = skips
+	_active_shortcut_pts = pts
+
+
+static func is_shortcut_gap_at(seg_idx: int, side: float) -> bool:
+	return _is_shortcut_gap(seg_idx, side)
+
+
+static func min_shortcut_clearance_xz(pos: Vector3) -> float:
+	if _active_shortcut_pts.is_empty():
+		return 9999.0
+	return _min_pts_clearance_xz(pos, _active_shortcut_pts)
 
 
 static func _is_shortcut_gap(seg_idx: int, side: float) -> bool:
@@ -510,15 +526,22 @@ static func _make_segment_xform(a: Vector3, b: Vector3, y_off: float, thickness_
 	return Transform3D(basis, (a + b) * 0.5 + Vector3.UP * y_off)
 
 
-static func _min_road_clearance_xz(pos: Vector3, road_pts: Array[Vector3]) -> float:
+static func _min_pts_clearance_xz(pos: Vector3, pts: Array[Vector3]) -> float:
 	var best_sq := 9999999.0
-	for p in road_pts:
+	for p in pts:
 		var dx := pos.x - p.x
 		var dz := pos.z - p.z
 		var d2 := dx * dx + dz * dz
 		if d2 < best_sq:
 			best_sq = d2
 	return sqrt(best_sq)
+
+
+static func _min_road_clearance_xz(pos: Vector3, road_pts: Array[Vector3]) -> float:
+	var d := _min_pts_clearance_xz(pos, road_pts)
+	if not _active_shortcut_pts.is_empty():
+		d = minf(d, _min_pts_clearance_xz(pos, _active_shortcut_pts))
+	return d
 
 
 static func _hash_f(seed_i: int) -> float:
@@ -654,11 +677,12 @@ static func build_forest_environment(track_holder: Node3D, env_inst: Node, road_
 				post_xforms.append(Transform3D(pb, e0 + Vector3.UP * 0.62))
 
 			# Curve chevron signs on outer side of sharp turns (grounded cleanly on low road sections)
-			if mid.y <= 6.2 and turn_dot < 0.965 and ((turn_cross > 0.0 and side < 0.0) or (turn_cross < 0.0 and side > 0.0)):
+			if mid.y <= 6.2 and turn_dot < 0.965 and ((turn_cross > 0.0 and side < 0.0) or (turn_cross < 0.0 and side > 0.0)) and not _is_shortcut_gap(i, side):
 				var sp_pos := mid + right * (side * 7.65)
-				var sbasis := Basis(right, Vector3.UP, -fwd).orthonormalized()
-				sign_post_xforms.append(Transform3D(sbasis.scaled_local(Vector3(0.16, 2.6, 0.16)), sp_pos + Vector3.UP * 0.85))
-				sign_board_xforms.append(Transform3D(sbasis.scaled_local(Vector3(1.15, 0.72, 0.14)), sp_pos + Vector3.UP * 1.95))
+				if min_shortcut_clearance_xz(sp_pos) >= 7.8:
+					var sbasis := Basis(right, Vector3.UP, -fwd).orthonormalized()
+					sign_post_xforms.append(Transform3D(sbasis.scaled_local(Vector3(0.16, 2.6, 0.16)), sp_pos + Vector3.UP * 0.85))
+					sign_board_xforms.append(Transform3D(sbasis.scaled_local(Vector3(1.15, 0.72, 0.14)), sp_pos + Vector3.UP * 1.95))
 
 			var ground_y := mid.y - 0.50 if mid.y <= 5.4 else 1.85
 
@@ -868,11 +892,12 @@ static func build_mountain_environment(track_holder: Node3D, env_inst: Node, roa
 				post_xforms.append(Transform3D(pb, e0 + Vector3.UP * 0.50))
 
 			# Yellow alpine warning chevron signs on curves (low sections only so posts stay grounded)
-			if mid.y <= 6.8 and turn_dot < 0.968 and ((turn_cross > 0.0 and side < 0.0) or (turn_cross < 0.0 and side > 0.0)):
+			if mid.y <= 6.8 and turn_dot < 0.968 and ((turn_cross > 0.0 and side < 0.0) or (turn_cross < 0.0 and side > 0.0)) and not _is_shortcut_gap(i, side):
 				var sp_pos := mid + right * (side * 7.55)
-				var sbasis := Basis(right, Vector3.UP, -fwd).orthonormalized()
-				sign_post_xforms.append(Transform3D(sbasis.scaled_local(Vector3(0.14, 2.6, 0.14)), sp_pos + Vector3.UP * 0.90))
-				sign_board_xforms.append(Transform3D(sbasis.scaled_local(Vector3(1.05, 0.75, 0.12)), sp_pos + Vector3.UP * 2.05))
+				if min_shortcut_clearance_xz(sp_pos) >= 7.8:
+					var sbasis := Basis(right, Vector3.UP, -fwd).orthonormalized()
+					sign_post_xforms.append(Transform3D(sbasis.scaled_local(Vector3(0.14, 2.6, 0.14)), sp_pos + Vector3.UP * 0.90))
+					sign_board_xforms.append(Transform3D(sbasis.scaled_local(Vector3(1.05, 0.75, 0.12)), sp_pos + Vector3.UP * 2.05))
 
 			# Matte powdery snowbanks hugging LOW road shoulders only (zero floating beside bridges!)
 			if mid.y <= 5.8 and i % 2 == 0:
@@ -2845,268 +2870,515 @@ static func _build_neon_cone_divider(holder: Node3D) -> void:
 # ==============================================================================
 # 5. DRIVABLE TRACK SHORTCUTS & VISUAL SIGNPOSTING
 # ==============================================================================
+static func _eval_hermite_shortcut(s0: Vector3, t0: Vector3, s1: Vector3, t1: Vector3, crown: float, steps: int = 18, ramp_bias: bool = false) -> Array[Vector3]:
+	var pts: Array[Vector3] = []
+	for k in range(steps + 1):
+		var u := float(k) / float(steps)
+		var u2 := u * u
+		var u3 := u2 * u
+		var h00 := 2.0 * u3 - 3.0 * u2 + 1.0
+		var h10 := u3 - 2.0 * u2 + u
+		var h01 := -2.0 * u3 + 3.0 * u2
+		var h11 := u3 - u2
+		var p := Vector3(
+			h00 * s0.x + h10 * t0.x + h01 * s1.x + h11 * t1.x,
+			s0.y + (s1.y - s0.y) * (3.0 * u2 - 2.0 * u3),
+			h00 * s0.z + h10 * t0.z + h01 * s1.z + h11 * t1.z
+		)
+		var arch_u := pow(sin(u * PI), 1.35)
+		if ramp_bias:
+			# Smooth climb over first ~20% to vault cleanly above baked bedroom rails, plateau, then descend smoothly
+			if u < 0.20:
+				arch_u = sin((u / 0.20) * PI * 0.5)
+			elif u > 0.80:
+				arch_u = sin(((1.0 - u) / 0.20) * PI * 0.5)
+			else:
+				arch_u = 1.0
+			p.y += arch_u * crown
+		else:
+			p.y += arch_u * crown
+		pts.append(p)
+	return pts
+
+
 static func build_track_shortcuts(track_holder: Node3D, theme_id: String, road_pts: Array[Vector3], checkpoints: Array) -> Dictionary:
 	var skip_segs: Dictionary = {}
+	var active_pts: Array[Vector3] = []
+	var shortcut_paths: Array = []
+	var extra_checkpoints: Array[Dictionary] = []
+	set_active_shortcut_data(skip_segs, active_pts)
+
 	var n := road_pts.size()
-	if n < 24:
-		set_active_shortcut_skips(skip_segs)
-		return {"skip_segs": skip_segs, "shortcuts": []}
-
-	# Map checkpoint positions to nearest road_pts index so shortcuts never skip a checkpoint
-	var cp_indices: Array[int] = []
-	for cp_d in checkpoints:
-		if not (cp_d is Dictionary) or not cp_d.has("pos"):
-			continue
-		var parr: Array = cp_d["pos"]
-		var cp_pos := Vector3(float(parr[0]), float(parr[1]), float(parr[2]))
-		var best_i := 0
-		var best_d := 1e12
-		for ri in range(n):
-			var d := cp_pos.distance_squared_to(road_pts[ri])
-			if d < best_d:
-				best_d = d
-				best_i = ri
-		cp_indices.append(best_i)
-
-	var frames := _compute_road_frames(road_pts)
-	var rights: Array[Vector3] = frames["rights"]
-	var fwds: Array[Vector3] = frames["fwds"]
-
-	# Find up to 2 prime inside-corner shortcut chords that don't cross checkpoints or other road segments
 	var chosen: Array[Dictionary] = []
-	var min_sep := maxi(8, n / 4)
-	for i in range(4, n - 12):
-		var too_close := false
-		for c in chosen:
-			if absi(i - int(c["entry_idx"])) < min_sep:
-				too_close = true
-				break
-		if too_close:
-			continue
 
-		var best_score := 0.0
-		var best_cand: Dictionary = {}
-		for span in range(5, mini(18, n - 1 - i)):
-			var j := i + span
-			if j >= n - 2:
+	if theme_id == "bedroom" and n >= 5 and checkpoints.size() >= 5:
+		# Bespoke curved Toy Ruler & ABC Block Stunt Overpass spanning cp[3] -> cp[4] cleanly above pink rails
+		var cp3: Dictionary = checkpoints[3]
+		var cp4: Dictionary = checkpoints[4]
+		var p3a: Array = cp3["pos"]
+		var p4a: Array = cp4["pos"]
+		var f3a: Array = cp3["fwd"]
+		var r3a: Array = cp3["right"]
+		var f4a: Array = cp4["fwd"]
+		var r4a: Array = cp4["right"]
+		var s0 := Vector3(float(p3a[0]), float(p3a[1]), float(p3a[2]))
+		var s1 := Vector3(float(p4a[0]), float(p4a[1]), float(p4a[2]))
+		var fwd3 := Vector3(float(f3a[0]), 0.0, float(f3a[2])).normalized()
+		var right3 := Vector3(float(r3a[0]), 0.0, float(r3a[2])).normalized()
+		var fwd4 := Vector3(float(f4a[0]), 0.0, float(f4a[2])).normalized()
+		var right4 := Vector3(float(r4a[0]), 0.0, float(r4a[2])).normalized()
+		var chord := Vector3(s1.x - s0.x, 0.0, s1.z - s0.z).length()
+		var d_in := (fwd3 * 0.72 + right3 * 0.69).normalized()
+		var d_out := (fwd4 * 0.62 - right4 * 0.78).normalized()
+		var handle := chord * 0.56
+		var cpts := _eval_hermite_shortcut(s0, d_in * handle, s1, d_out * handle, 2.55, 18, true)
+		var sc_len := 0.0
+		for k in range(cpts.size() - 1):
+			sc_len += Vector3(cpts[k + 1].x - cpts[k].x, 0.0, cpts[k + 1].z - cpts[k].z).length()
+		chosen.append({
+			"entry_idx": 3,
+			"exit_idx": 4,
+			"entry_side": 1.0,
+			"exit_side": 1.0,
+			"cpts": cpts,
+			"d_in": d_in,
+			"d_out": d_out,
+			"arc_len": 134.0,
+			"sc_len": sc_len,
+			"saved_m": maxf(0.0, 134.0 - sc_len),
+			"crossed_cp": -1,
+			"is_overpass": true,
+		})
+	elif n >= 24:
+		# Map checkpoint positions to nearest road_pts index
+		var cp_indices: Array[int] = []
+		for cp_d in checkpoints:
+			if not (cp_d is Dictionary) or not cp_d.has("pos"):
 				continue
-			# Never skip a checkpoint
-			var skips_cp := false
-			for cpi in cp_indices:
-				if cpi >= i and cpi <= j:
-					skips_cp = true
-					break
-			if skips_cp:
-				continue
+			var parr: Array = cp_d["pos"]
+			var cp_pos := Vector3(float(parr[0]), float(parr[1]), float(parr[2]))
+			var best_i := 0
+			var best_d := 1e12
+			for ri in range(n):
+				var d := cp_pos.distance_squared_to(road_pts[ri])
+				if d < best_d:
+					best_d = d
+					best_i = ri
+			cp_indices.append(best_i)
 
-			var p0 := road_pts[i]
-			var p1 := road_pts[j]
-			if absf(p0.y - p1.y) > 5.5:
-				continue
-			var chord := Vector3(p1.x - p0.x, 0.0, p1.z - p0.z).length()
-			if chord < 15.0 or chord > 72.0:
-				continue
+		var frames := _compute_road_frames(road_pts)
+		var rights: Array[Vector3] = frames["rights"]
+		var fwds: Array[Vector3] = frames["fwds"]
 
-			# Arc length along main road
-			var arc_len := 0.0
-			for k in range(i, j):
-				arc_len += Vector3(road_pts[k + 1].x - road_pts[k].x, 0.0, road_pts[k + 1].z - road_pts[k].z).length()
-			var ratio := arc_len / maxf(chord, 0.1)
-			if ratio < 1.10:
-				continue
+		var cands: Array[Dictionary] = []
+		for i in range(5, n - 12):
+			for span in range(10, mini(32, n - 2 - i)):
+				var j := i + span
+				if j >= n - 2:
+					continue
+				var crossed_cps: Array[int] = []
+				for c_num in range(cp_indices.size()):
+					var cpi := cp_indices[c_num]
+					if cpi >= i and cpi <= j:
+						crossed_cps.append(c_num)
+				if crossed_cps.size() > 1 or crossed_cps.has(0):
+					continue
 
-			# Determine which side of entry & exit faces the shortcut chord
-			var chord_dir := Vector3(p1.x - p0.x, 0.0, p1.z - p0.z).normalized()
-			var entry_side := 1.0 if rights[i].dot(chord_dir) >= 0.0 else -1.0
-			var exit_side := 1.0 if rights[j].dot(-chord_dir) >= 0.0 else -1.0
+				var p0 := road_pts[i]
+				var p1 := road_pts[j]
+				if absf(p1.y - p0.y) > 10.5:
+					continue
 
-			var s_start := p0 + rights[i] * (entry_side * 6.0)
-			var s_end := p1 + rights[j] * (exit_side * 6.0)
-			# Ensure midpoint clears the main road cleanly
-			var valid_mid := true
-			for t_step: float in [0.40, 0.50, 0.60]:
-				var mp := s_start.lerp(s_end, t_step)
-				if _min_road_clearance_xz(mp, road_pts) < 6.8:
-					valid_mid = false
-					break
-			if not valid_mid:
-				continue
+				var chord_dir := Vector3(p1.x - p0.x, 0.0, p1.z - p0.z).normalized()
+				var entry_side := 1.0 if rights[i].dot(chord_dir) >= 0.0 else -1.0
+				var exit_side := 1.0 if rights[j].dot(-chord_dir) >= 0.0 else -1.0
 
-			var score := (arc_len - chord) * ratio
-			if score > best_score:
-				best_score = score
-				best_cand = {
+				var s0 := p0 + rights[i] * (entry_side * 2.6) - Vector3.UP * 0.04
+				var s1 := p1 + rights[j] * (exit_side * 2.6) - Vector3.UP * 0.04
+				var chord := Vector3(s1.x - s0.x, 0.0, s1.z - s0.z).length()
+				if chord < 62.0 or chord > 155.0:
+					continue
+
+				var d_in := (fwds[i] * 0.88 + rights[i] * (entry_side * 0.47)).normalized()
+				var d_out := (fwds[j] * 0.88 - rights[j] * (exit_side * 0.47)).normalized()
+				var h_len := chord * 0.52
+				var cpts := _eval_hermite_shortcut(s0, d_in * h_len, s1, d_out * h_len, 1.15, 18, false)
+
+				var sc_len := 0.0
+				var max_turn := 0.0
+				var max_grade := 0.0
+				for k in range(18):
+					var dv := Vector3(cpts[k + 1].x - cpts[k].x, 0.0, cpts[k + 1].z - cpts[k].z)
+					var sl := dv.length()
+					sc_len += sl
+					if sl > 0.1:
+						max_grade = maxf(max_grade, absf(cpts[k + 1].y - cpts[k].y) / sl)
+					if k > 0:
+						var pv := Vector3(cpts[k].x - cpts[k - 1].x, 0.0, cpts[k].z - cpts[k - 1].z)
+						if pv.length_squared() > 0.01 and sl > 0.1:
+							var dot := clampf(pv.normalized().dot(dv / sl), -1.0, 1.0)
+							max_turn = maxf(max_turn, rad_to_deg(acos(dot)))
+				if max_turn > 13.5 or max_grade > 0.24:
+					continue
+
+				var arc_len := 0.0
+				for k in range(i, j):
+					arc_len += Vector3(road_pts[k + 1].x - road_pts[k].x, 0.0, road_pts[k + 1].z - road_pts[k].z).length()
+				var saved_m := arc_len - sc_len
+				if saved_m < 20.0:
+					continue
+
+				var mid_ok := true
+				for m in range(3, 16):
+					if _min_pts_clearance_xz(cpts[m], road_pts) < 10.5:
+						mid_ok = false
+						break
+					if theme_id == "kitchen" and cpts[m].x >= 16.0 and cpts[m].x <= 68.0 and cpts[m].z >= -34.0 and cpts[m].z <= 34.0:
+						mid_ok = false
+						break
+				if not mid_ok:
+					continue
+
+				var score := saved_m * (1.0 - max_turn / 45.0)
+				if theme_id == "mountain" and i >= 18:
+					score += 9.5
+				cands.append({
+					"score": score,
 					"entry_idx": i,
 					"exit_idx": j,
 					"entry_side": entry_side,
 					"exit_side": exit_side,
-					"start": s_start,
-					"end": s_end,
-				}
-		if not best_cand.is_empty():
-			chosen.append(best_cand)
-			if chosen.size() >= 2:
-				break
+					"cpts": cpts,
+					"d_in": d_in,
+					"d_out": d_out,
+					"arc_len": arc_len,
+					"sc_len": sc_len,
+					"saved_m": saved_m,
+					"crossed_cp": crossed_cps[0] if crossed_cps.size() == 1 else -1,
+					"is_overpass": false,
+				})
 
-	# Fallback: if a track has tight checkpoints or straighter geometry, create a parallel express split-lane
-	if chosen.is_empty() and n >= 20:
-		var ei := clampi(n / 5, 3, n - 10)
-		var xi := clampi(ei + 6, ei + 4, n - 3)
-		for try_i in range(4, n - 10):
-			var try_j := try_i + 6
-			var skips_cp := false
-			for cpi in cp_indices:
-				if cpi >= try_i and cpi <= try_j:
-					skips_cp = true
+		cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["score"]) > float(b["score"]))
+		for cand in cands:
+			var ci := int(cand["entry_idx"])
+			var cj := int(cand["exit_idx"])
+			var overlaps := false
+			for sel in chosen:
+				var si_0 := int(sel["entry_idx"])
+				var sj_0 := int(sel["exit_idx"])
+				if not (cj + 5 <= si_0 or ci >= sj_0 + 5):
+					overlaps = true
 					break
-			if not skips_cp:
-				ei = try_i
-				xi = try_j
-				break
-		var s_side := 1.0
-		var p_a := road_pts[ei] + rights[ei] * (s_side * 6.0)
-		var p_b := road_pts[xi] + rights[xi] * (s_side * 6.0)
-		chosen.append({
-			"entry_idx": ei,
-			"exit_idx": xi,
-			"entry_side": s_side,
-			"exit_side": s_side,
-			"start": p_a,
-			"end": p_b,
-		})
+			if not overlaps:
+				chosen.append(cand)
+				if chosen.size() >= 2:
+					break
 
 	if chosen.is_empty():
-		set_active_shortcut_skips(skip_segs)
-		return {"skip_segs": skip_segs, "shortcuts": []}
+		set_active_shortcut_data(skip_segs, active_pts)
+		return {"skip_segs": skip_segs, "shortcuts": [], "shortcut_pts": active_pts, "shortcut_paths": shortcut_paths, "extra_checkpoints": extra_checkpoints}
 
 	var root := Node3D.new()
 	root.name = "TrackShortcuts"
 	track_holder.add_child(root)
 
-	# Theme-matched shortcut deck & archway materials
+	# Theme-matched shortcut deck, curb, chevron accent, pier & shoulder scenery materials
 	var deck_mat: StandardMaterial3D
+	var curb_mat: StandardMaterial3D
 	var accent_mat: StandardMaterial3D
+	var pier_mat: StandardMaterial3D
+	var prop1_mat: StandardMaterial3D
+	var prop2_mat: StandardMaterial3D
 	match theme_id:
 		"neon":
-			deck_mat = _make_tex_mat("sc_deck_neon", TEX_NEON_METAL, Color(0.28, 0.34, 0.46), 0.25, 2.0, 0.72)
-			accent_mat = _make_color_mat("sc_acc_neon", Color(0.14, 0.96, 1.0), 0.14, 0.0, Color(0.14, 0.94, 1.0), 2.4)
+			deck_mat = _make_tex_mat("sc_deck_neon", TEX_NEON_METAL, Color(0.24, 0.30, 0.42), 0.34, 2.0, 0.60)
+			curb_mat = _make_color_mat("sc_curb_neon", Color(0.14, 0.16, 0.22), 0.48, 0.45)
+			accent_mat = _make_color_mat("sc_acc_neon", Color(0.12, 0.96, 1.0), 0.14, 0.0, Color(0.12, 0.92, 1.0), 2.3)
+			pier_mat = _make_color_mat("sc_pier_neon", Color(0.22, 0.24, 0.30), 0.55, 0.40)
+			prop1_mat = _make_color_mat("sc_p1_neon", Color(1.0, 0.22, 0.84), 0.18, 0.0, Color(1.0, 0.22, 0.84), 2.2)
+			prop2_mat = _make_color_mat("sc_p2_neon", Color(0.14, 0.92, 1.0), 0.18, 0.0, Color(0.14, 0.92, 1.0), 2.0)
 		"volcano":
-			deck_mat = _make_tex_mat("sc_deck_volc", TEX_CAVERN_WALL, Color(0.56, 0.44, 0.42), 0.78, 2.0, 0.18)
-			accent_mat = _make_color_mat("sc_acc_volc", Color(1.0, 0.46, 0.10), 0.20, 0.0, Color(1.0, 0.42, 0.08), 2.2)
+			deck_mat = _make_tex_mat("sc_deck_volc", TEX_CAVERN_WALL, Color(0.48, 0.38, 0.36), 0.80, 2.0, 0.14)
+			curb_mat = _make_color_mat("sc_curb_volc", Color(0.18, 0.14, 0.14), 0.72, 0.25)
+			accent_mat = _make_color_mat("sc_acc_volc", Color(1.0, 0.44, 0.10), 0.20, 0.0, Color(1.0, 0.42, 0.08), 2.1)
+			pier_mat = _make_color_mat("sc_pier_volc", Color(0.22, 0.17, 0.17), 0.86, 0.08)
+			prop1_mat = _make_color_mat("sc_p1_volc", Color(1.0, 0.36, 0.08), 0.24, 0.0, Color(1.0, 0.32, 0.06), 2.2)
+			prop2_mat = _make_color_mat("sc_p2_volc", Color(0.26, 0.20, 0.20), 0.84, 0.10)
 		"freezer":
-			deck_mat = _make_color_mat("sc_deck_frost", Color(0.68, 0.90, 1.0), 0.16, 0.15)
+			deck_mat = _make_color_mat("sc_deck_frost", Color(0.66, 0.88, 0.98), 0.20, 0.10)
 			deck_mat.clearcoat_enabled = true
-			deck_mat.clearcoat = 0.85
-			accent_mat = _make_color_mat("sc_acc_frost", Color(0.24, 0.96, 0.92), 0.16, 0.0, Color(0.20, 0.92, 0.88), 2.0)
+			deck_mat.clearcoat = 0.75
+			curb_mat = _make_color_mat("sc_curb_frost", Color(0.84, 0.93, 0.98), 0.55, 0.04)
+			accent_mat = _make_color_mat("sc_acc_frost", Color(0.20, 0.94, 0.94), 0.16, 0.0, Color(0.20, 0.92, 0.92), 2.0)
+			pier_mat = _make_color_mat("sc_pier_frost", Color(0.46, 0.72, 0.88), 0.35, 0.05)
+			prop1_mat = _make_color_mat("sc_p1_frost", Color(0.42, 0.88, 1.0), 0.18, 0.0, Color(0.28, 0.84, 1.0), 1.6)
+			prop2_mat = _make_color_mat("sc_p2_frost", Color(0.92, 0.96, 1.0), 0.75, 0.0)
 		"mountain":
-			deck_mat = _make_tex_mat("sc_deck_mtn", TEX_MOUNTAIN_CLIFF, Color(0.76, 0.78, 0.82), 0.72, 2.0, 0.12)
-			accent_mat = _make_color_mat("sc_acc_mtn", Color(1.0, 0.72, 0.18), 0.22, 0.0, Color(1.0, 0.68, 0.12), 1.8)
+			deck_mat = _make_tex_mat("sc_deck_mtn", TEX_MOUNTAIN_CLIFF, Color(0.70, 0.72, 0.76), 0.76, 2.0, 0.08)
+			curb_mat = _make_color_mat("sc_curb_mtn", Color(0.58, 0.62, 0.66), 0.58, 0.30)
+			accent_mat = _make_color_mat("sc_acc_mtn", Color(1.0, 0.72, 0.16), 0.22, 0.0, Color(1.0, 0.68, 0.12), 1.8)
+			pier_mat = _make_color_mat("sc_pier_mtn", Color(0.46, 0.44, 0.42), 0.86, 0.02)
+			prop1_mat = _make_color_mat("sc_p1_mtn", Color(0.18, 0.48, 0.24), 0.84, 0.0)
+			prop2_mat = _make_color_mat("sc_p2_mtn", Color(0.94, 0.52, 0.14), 0.40, 0.0, Color(0.94, 0.48, 0.10), 1.1)
+		"beach":
+			deck_mat = _make_tex_mat("sc_deck_beach", TEX_WOOD_PLANKS, Color(0.88, 0.74, 0.54), 0.78, 2.0, 0.02)
+			curb_mat = _make_color_mat("sc_curb_beach", Color(0.54, 0.36, 0.22), 0.84, 0.0)
+			accent_mat = _make_color_mat("sc_acc_beach", Color(1.0, 0.76, 0.20), 0.22, 0.0, Color(1.0, 0.68, 0.14), 1.8)
+			pier_mat = _make_color_mat("sc_pier_beach", Color(0.46, 0.30, 0.18), 0.88, 0.0)
+			prop1_mat = _make_color_mat("sc_p1_beach", Color(1.0, 0.48, 0.12), 0.25, 0.0, Color(1.0, 0.46, 0.10), 2.1)
+			prop2_mat = _make_color_mat("sc_p2_beach", Color(0.22, 0.72, 0.32), 0.82, 0.0)
+		"kitchen":
+			deck_mat = _make_tex_mat("sc_deck_kitchen", TEX_WOOD_PLANKS, Color(0.86, 0.70, 0.46), 0.80, 2.0, 0.0)
+			curb_mat = _make_color_mat("sc_curb_kitchen", Color(0.80, 0.24, 0.18), 0.78, 0.0)
+			accent_mat = _make_color_mat("sc_acc_kitchen", Color(1.0, 0.82, 0.22), 0.22, 0.0, Color(1.0, 0.78, 0.16), 1.7)
+			pier_mat = _make_color_mat("sc_pier_kitchen", Color(0.72, 0.52, 0.30), 0.82, 0.0)
+			prop1_mat = _make_color_mat("sc_p1_kitchen", Color(0.22, 0.56, 0.84), 0.76, 0.0)
+			prop2_mat = _make_color_mat("sc_p2_kitchen", Color(0.95, 0.82, 0.24), 0.74, 0.0)
+		"bedroom":
+			deck_mat = _make_color_mat("sc_deck_bed", Color(0.95, 0.78, 0.22), 0.74, 0.02)
+			curb_mat = _make_color_mat("sc_curb_bed", Color(0.86, 0.22, 0.18), 0.74, 0.0)
+			accent_mat = _make_color_mat("sc_acc_bed", Color(0.20, 0.78, 1.0), 0.20, 0.0, Color(0.20, 0.78, 1.0), 1.8)
+			pier_mat = _make_color_mat("sc_pier_bed", Color(0.22, 0.52, 0.88), 0.76, 0.0)
+			prop1_mat = _make_color_mat("sc_p1_bed", Color(0.26, 0.78, 0.34), 0.76, 0.0)
+			prop2_mat = _make_color_mat("sc_p2_bed", Color(0.92, 0.26, 0.20), 0.76, 0.0)
 		_:
-			deck_mat = _make_tex_mat("sc_deck_wood", TEX_WOOD_PLANKS, Color(0.84, 0.68, 0.48), 0.76, 2.0, 0.04)
-			accent_mat = _make_color_mat("sc_acc_gold", Color(1.0, 0.82, 0.18), 0.20, 0.0, Color(1.0, 0.76, 0.12), 1.9)
+			deck_mat = _make_tex_mat("sc_deck_wood", TEX_WOOD_PLANKS, Color(0.82, 0.66, 0.46), 0.80, 2.0, 0.02)
+			curb_mat = _make_color_mat("sc_curb_forest", Color(0.46, 0.30, 0.18), 0.86, 0.0)
+			accent_mat = _make_color_mat("sc_acc_gold", Color(1.0, 0.82, 0.18), 0.20, 0.0, Color(1.0, 0.76, 0.12), 1.8)
+			pier_mat = _make_color_mat("sc_pier_forest", Color(0.42, 0.28, 0.16), 0.88, 0.0)
+			prop1_mat = _make_color_mat("sc_p1_forest", Color(0.18, 0.54, 0.22), 0.84, 0.0)
+			prop2_mat = _make_color_mat("sc_p2_forest", Color(1.0, 0.78, 0.22), 0.22, 0.0, Color(1.0, 0.74, 0.16), 1.9)
 
-	var curb_mat := _make_color_mat("sc_curb_dark", Color(0.18, 0.20, 0.24), 0.55, 0.35)
 	var box_m := _get_mesh("box_1")
+	var cone_m := _get_mesh("cone_1")
+	var sph_m := _get_mesh("sphere_1")
 	var boost_scn := load("res://scenes/obstacles/boost_pad.tscn") as PackedScene
 	var coin_scn := load("res://scenes/obstacles/gold_coin.tscn") as PackedScene
+
+	var deck_xforms: Array[Transform3D] = []
+	var curb_xforms: Array[Transform3D] = []
+	var glow_xforms: Array[Transform3D] = []
+	var pier_xforms: Array[Transform3D] = []
+	var prop1_xforms: Array[Transform3D] = []
+	var prop2_xforms: Array[Transform3D] = []
+
+	var deck_body := StaticBody3D.new()
+	deck_body.name = "ShortcutDecks"
+	deck_body.collision_layer = 1
+	deck_body.collision_mask = 0
+	root.add_child(deck_body)
+
+	var curb_body := StaticBody3D.new()
+	curb_body.name = "ShortcutCurbs"
+	curb_body.collision_layer = 2
+	curb_body.collision_mask = 0
+	var curb_phys := PhysicsMaterial.new()
+	curb_phys.friction = 0.0
+	curb_phys.bounce = 0.14
+	curb_body.physics_material_override = curb_phys
+	root.add_child(curb_body)
+
+	var r_rights: Array[Vector3] = []
+	var r_fwds: Array[Vector3] = []
+	if n >= 24:
+		var road_frames := _compute_road_frames(road_pts)
+		r_rights = road_frames["rights"]
+		r_fwds = road_frames["fwds"]
 
 	for sc in chosen:
 		var ei: int = int(sc["entry_idx"])
 		var xi: int = int(sc["exit_idx"])
 		var es: int = 1 if float(sc["entry_side"]) >= 0.0 else -1
 		var xs: int = 1 if float(sc["exit_side"]) >= 0.0 else -1
-		for off in [-1, 0, 1]:
-			skip_segs["%d_%d" % [(ei + off + n) % n, es]] = true
-			skip_segs["%d_%d" % [(xi + off + n) % n, xs]] = true
+		var cpts: Array[Vector3] = sc["cpts"]
+		var is_overpass: bool = bool(sc.get("is_overpass", false))
 
-		var s0: Vector3 = sc["start"]
-		var s1: Vector3 = sc["end"]
-		var dir := Vector3(s1.x - s0.x, 0.0, s1.z - s0.z).normalized()
-		var sc_right := dir.cross(Vector3.UP).normalized()
+		for p in cpts:
+			active_pts.append(p)
+		shortcut_paths.append(cpts)
 
-		# Build drivable 8-segment arched shortcut bridge/ramp
-		var segs := 8
-		var body := StaticBody3D.new()
-		body.name = "ShortcutBridge"
-		body.collision_layer = 1
-		body.collision_mask = 0
-		root.add_child(body)
+		# Geometrically exact barrier gaps along entry & exit merge zone so zero rails block the off-ramp!
+		if not is_overpass and n >= 24:
+			for off: int in range(-2, 7):
+				var k: int = (ei + off + n) % n
+				var k_next: int = (k + 1) % n
+				var r0 := road_pts[k] + r_rights[k] * (float(es) * 6.38)
+				var r1 := road_pts[k_next] + r_rights[k_next] * (float(es) * 6.38)
+				var rmid := (r0 + r1) * 0.5
+				var near_sc := false
+				for ci in range(0, mini(7, cpts.size())):
+					var cp := cpts[ci]
+					if Vector2(rmid.x - cp.x, rmid.z - cp.z).length() < 7.4 or Vector2(r0.x - cp.x, r0.z - cp.z).length() < 7.0 or Vector2(r1.x - cp.x, r1.z - cp.z).length() < 7.0:
+						near_sc = true
+						break
+				if near_sc or off in [-1, 0, 1, 2]:
+					skip_segs["%d_%d" % [k, es]] = true
+			for off: int in range(-6, 3):
+				var k: int = (xi + off + n) % n
+				var k_next: int = (k + 1) % n
+				var r0 := road_pts[k] + r_rights[k] * (float(xs) * 6.38)
+				var r1 := road_pts[k_next] + r_rights[k_next] * (float(xs) * 6.38)
+				var rmid := (r0 + r1) * 0.5
+				var near_sc := false
+				for ci in range(maxi(0, cpts.size() - 7), cpts.size()):
+					var cp := cpts[ci]
+					if Vector2(rmid.x - cp.x, rmid.z - cp.z).length() < 7.4 or Vector2(r0.x - cp.x, r0.z - cp.z).length() < 7.0 or Vector2(r1.x - cp.x, r1.z - cp.z).length() < 7.0:
+						near_sc = true
+						break
+				if near_sc or off in [-2, -1, 0, 1]:
+					skip_segs["%d_%d" % [k, xs]] = true
 
+		# Build 18 smooth flared drivable deck segments + curb walls + glowing lane chevrons + themed scenery
+		var segs := cpts.size() - 1
 		for si in range(segs):
-			var t0 := float(si) / float(segs)
-			var t1 := float(si + 1) / float(segs)
-			var p_a := s0.lerp(s1, t0)
-			var p_b := s0.lerp(s1, t1)
-			p_a.y += sin(t0 * PI) * 0.95
-			p_b.y += sin(t1 * PI) * 0.95
-			var seg_v := p_b - p_a
+			var pa := cpts[si]
+			var pb := cpts[si + 1]
+			var seg_v := pb - pa
 			var seg_l := seg_v.length()
-			var seg_fwd := seg_v / maxf(seg_l, 0.01)
+			if seg_l < 0.05:
+				continue
+			var seg_fwd := seg_v / seg_l
+			var flat_fwd := Vector3(seg_fwd.x, 0.0, seg_fwd.z).normalized()
+			var sc_right := flat_fwd.cross(Vector3.UP).normalized()
 			var seg_up := sc_right.cross(-seg_fwd).normalized()
 			var seg_basis := Basis(sc_right, seg_up, -seg_fwd).orthonormalized()
-			var seg_mid := (p_a + p_b) * 0.5 - seg_up * 0.30
+			var seg_mid := (pa + pb) * 0.5 - seg_up * 0.30
 
-			var mi := MeshInstance3D.new()
-			mi.mesh = box_m
-			mi.transform = Transform3D(seg_basis.scaled_local(Vector3(7.6, 0.60, seg_l + 0.35)), seg_mid)
-			mi.material_override = deck_mat
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mi.visibility_range_end = 175.0
-			body.add_child(mi)
+			var w := 8.6
+			var slab_h := 0.54
+			var y_drop := slab_h * 0.5
+			if si == 0 or si == segs - 1:
+				slab_h = 0.28
+				y_drop = slab_h * 0.5 + 0.03
+			var s_mid := (pa + pb) * 0.5 - seg_up * y_drop
+
+			deck_xforms.append(Transform3D(seg_basis.scaled_local(Vector3(w, slab_h, seg_l + 0.16)), s_mid))
 
 			var cs := CollisionShape3D.new()
 			var bshape := BoxShape3D.new()
-			bshape.size = Vector3(7.6, 0.60, seg_l + 0.35)
+			bshape.size = Vector3(w, slab_h, seg_l + 0.16)
 			cs.shape = bshape
-			cs.transform = Transform3D(seg_basis, seg_mid)
-			body.add_child(cs)
+			cs.transform = Transform3D(seg_basis, s_mid)
+			deck_body.add_child(cs)
 
-			# Glowing edge strips along both sides of the shortcut bridge
+			# Glowing edge strips along both edges
 			for cside: float in [-1.0, 1.0]:
-				var strip := MeshInstance3D.new()
-				strip.mesh = box_m
-				strip.transform = Transform3D(seg_basis.scaled_local(Vector3(0.24, 0.22, seg_l + 0.30)), seg_mid + sc_right * (cside * 3.72) + seg_up * 0.38)
-				strip.material_override = accent_mat
-				strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				strip.visibility_range_end = 175.0
-				body.add_child(strip)
+				glow_xforms.append(Transform3D(seg_basis.scaled_local(Vector3(0.24, 0.14, seg_l + 0.14)), s_mid + sc_right * (cside * (w * 0.5 - 0.16)) + seg_up * (y_drop + 0.04)))
 
-		# Shortcut Entrance Signpost Archway (clear visual cue at speed!)
-		var arch_pos := s0 + dir * 2.2
-		var arch_basis := Basis(sc_right, Vector3.UP, -dir).orthonormalized()
+			# Center-line directional dash strips guiding the racing line
+			glow_xforms.append(Transform3D(seg_basis.scaled_local(Vector3(0.55, 0.05, seg_l * 0.52)), (pa + pb) * 0.5 + seg_up * 0.03))
+
+			# Raised side curbs + low collision walls on bridge span (2..15) so cars stay smoothly guided
+			if si >= 2 and si <= segs - 3:
+				for cside: float in [-1.0, 1.0]:
+					var curb_pos := s_mid + sc_right * (cside * (w * 0.5 + 0.18)) + seg_up * (y_drop + 0.14)
+					curb_xforms.append(Transform3D(seg_basis.scaled_local(Vector3(0.40, 0.62, seg_l + 0.42)), curb_pos))
+					var c_cs := CollisionShape3D.new()
+					var c_box := BoxShape3D.new()
+					c_box.size = Vector3(0.45, 1.10, seg_l + 0.45)
+					c_cs.shape = c_box
+					c_cs.transform = Transform3D(seg_basis, s_mid + sc_right * (cside * (w * 0.5 + 0.22)) + seg_up * (y_drop + 0.38))
+					curb_body.add_child(c_cs)
+
+				# Support piers descending smoothly into ground/water/lava every 3 segments
+				if si % 3 == 0:
+					var base_y := pa.y - 16.0
+					var pier_h := maxf(4.0, pa.y - 0.25 - base_y)
+					for pside: float in [-3.4, 3.4]:
+						var pp := Vector3(pa.x, base_y + pier_h * 0.5, pa.z) + sc_right * pside
+						pier_xforms.append(Transform3D(Basis(sc_right, Vector3.UP, -flat_fwd).orthonormalized().scaled_local(Vector3(0.95, pier_h, 0.95)), pp))
+
+				# Themed rail-mounted trail lanterns & spires seated directly on the bridge curb edges (zero floating props!)
+				if si % 2 == 1:
+					for pside: float in [-1.0, 1.0]:
+						var curb_top := (pa + pb) * 0.5 + sc_right * (pside * (w * 0.5 + 0.18)) + seg_up * 0.44
+						var pbasis := Basis(sc_right, Vector3.UP, -flat_fwd).orthonormalized()
+						pier_xforms.append(Transform3D(pbasis.scaled_local(Vector3(0.24, 1.55, 0.24)), curb_top + Vector3.UP * 0.72))
+						prop2_xforms.append(Transform3D(pbasis.scaled_local(Vector3(0.44, 0.44, 0.44)), curb_top + Vector3.UP * 1.62))
+						if si % 4 == 1:
+							prop1_xforms.append(Transform3D(pbasis.scaled_local(Vector3(0.55, 0.95, 0.55)), curb_top + Vector3.UP * 2.10))
+
+		# Unmistakable Entrance Signpost Portal at segment 3 (clear of main road checkpoints!) + Pre-Approach Chevron Sign
+		var arch_p := cpts[3]
+		var arch_fwd := Vector3(cpts[4].x - cpts[2].x, 0.0, cpts[4].z - cpts[2].z).normalized()
+		var arch_r := arch_fwd.cross(Vector3.UP).normalized()
+		var arch_b := Basis(arch_r, Vector3.UP, -arch_fwd).orthonormalized()
 		for aside: float in [-1.0, 1.0]:
-			var post := MeshInstance3D.new()
-			post.mesh = box_m
-			post.transform = Transform3D(arch_basis.scaled_local(Vector3(0.42, 4.6, 0.42)), arch_pos + sc_right * (aside * 3.85) + Vector3.UP * 2.1)
-			post.material_override = curb_mat
-			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			post.visibility_range_end = 175.0
-			root.add_child(post)
-		var crossbar := MeshInstance3D.new()
-		crossbar.mesh = box_m
-		crossbar.transform = Transform3D(arch_basis.scaled_local(Vector3(8.4, 0.48, 0.48)), arch_pos + Vector3.UP * 4.4)
-		crossbar.material_override = accent_mat
-		crossbar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		crossbar.visibility_range_end = 175.0
-		root.add_child(crossbar)
+			pier_xforms.append(Transform3D(arch_b.scaled_local(Vector3(0.58, 6.4, 0.58)), arch_p + arch_r * (aside * 5.0) + Vector3.UP * 2.9))
+			prop2_xforms.append(Transform3D(arch_b.scaled_local(Vector3(0.85, 0.85, 0.85)), arch_p + arch_r * (aside * 5.0) + Vector3.UP * 6.3))
+		glow_xforms.append(Transform3D(arch_b.scaled_local(Vector3(11.0, 0.72, 0.62)), arch_p + Vector3.UP * 5.8))
+		# Twin chevron guide bars angled below crossbar pointing into the shortcut
+		for cside: float in [-1.0, 1.0]:
+			var cb := arch_b.rotated(arch_fwd, cside * 0.28).scaled_local(Vector3(1.6, 0.28, 0.52))
+			glow_xforms.append(Transform3D(cb, arch_p + arch_r * (cside * 2.2) + Vector3.UP * 5.05))
 
-		# Risk-reward payoff: Boost Pad + 3 Gold Coins on the shortcut!
-		var mid_pos := s0.lerp(s1, 0.5) + Vector3.UP * 0.98
+		# Exit Merge Portal Beacons at segment segs - 2
+		var ex_p := cpts[segs - 2]
+		var ex_fwd := Vector3(cpts[segs].x - cpts[segs - 3].x, 0.0, cpts[segs].z - cpts[segs - 3].z).normalized()
+		var ex_r := ex_fwd.cross(Vector3.UP).normalized()
+		var ex_b := Basis(ex_r, Vector3.UP, -ex_fwd).orthonormalized()
+		for aside: float in [-1.0, 1.0]:
+			pier_xforms.append(Transform3D(ex_b.scaled_local(Vector3(0.48, 4.6, 0.48)), ex_p + ex_r * (aside * 5.2) + Vector3.UP * 2.1))
+			glow_xforms.append(Transform3D(ex_b.scaled_local(Vector3(0.75, 0.75, 0.75)), ex_p + ex_r * (aside * 5.2) + Vector3.UP * 4.55))
+
+		# Upstream approach warning arrow & lead-in lane chevrons on main road before entrance
+		if not is_overpass and n >= 24:
+			var warn_i := (ei - 2 + n) % n
+			var warn_p := road_pts[warn_i] + r_rights[warn_i] * (float(es) * 6.8)
+			var warn_b := Basis(r_rights[warn_i], Vector3.UP, -r_fwds[warn_i]).orthonormalized()
+			pier_xforms.append(Transform3D(warn_b.scaled_local(Vector3(0.28, 3.6, 0.28)), warn_p + Vector3.UP * 1.6))
+			curb_xforms.append(Transform3D(warn_b.scaled_local(Vector3(2.2, 1.35, 0.24)), warn_p + Vector3.UP * 3.3))
+			var arrow_b := warn_b.rotated(r_fwds[warn_i], float(es) * -0.45)
+			glow_xforms.append(Transform3D(arrow_b.scaled_local(Vector3(1.5, 0.36, 0.32)), warn_p + Vector3.UP * 3.35 - r_fwds[warn_i] * 0.15))
+			for lead_off: int in [-1, 0]:
+				var li: int = (ei + lead_off + n) % n
+				var lp := road_pts[li] + r_rights[li] * (float(es) * 2.6) + Vector3.UP * 0.04
+				var lb := Basis(r_rights[li], Vector3.UP, -r_fwds[li]).orthonormalized().rotated(Vector3.UP, float(es) * -0.22)
+				glow_xforms.append(Transform3D(lb.scaled_local(Vector3(0.65, 0.05, 3.4)), lp))
+
+		# Linked intermediate checkpoint trigger so crossing the shortcut counts cleanly toward laps
+		var crossed_cp: int = int(sc.get("crossed_cp", -1))
+		if crossed_cp > 0:
+			var mid_i := cpts.size() / 2
+			var mp := cpts[mid_i]
+			var mf := Vector3(cpts[mid_i + 1].x - cpts[mid_i - 1].x, 0.0, cpts[mid_i + 1].z - cpts[mid_i - 1].z).normalized()
+			var mr := mf.cross(Vector3.UP).normalized()
+			extra_checkpoints.append({"idx": crossed_cp, "pos": mp, "fwd": mf, "right": mr})
+
+		# Risk-reward payoff: 2 Boost Pads + 6 Gold Coins along the shortcut racing line!
 		if boost_scn:
-			var bp := boost_scn.instantiate() as Node3D
-			if bp:
-				bp.transform = Transform3D(arch_basis, mid_pos)
-				bp.set("track_theme", theme_id)
-				root.add_child(bp)
+			for b_idx in [4, 12]:
+				var bp_p := cpts[b_idx] + Vector3.UP * 0.03
+				var bf := Vector3(cpts[b_idx + 1].x - cpts[b_idx - 1].x, 0.0, cpts[b_idx + 1].z - cpts[b_idx - 1].z).normalized()
+				var br := bf.cross(Vector3.UP).normalized()
+				var bb := Basis(br, Vector3.UP, -bf).orthonormalized()
+				var bp := boost_scn.instantiate() as Node3D
+				if bp:
+					bp.transform = Transform3D(bb, bp_p)
+					bp.set("track_theme", theme_id)
+					root.add_child(bp)
 		if coin_scn:
-			for ct: float in [0.28, 0.50, 0.72]:
-				var cp := s0.lerp(s1, ct) + Vector3.UP * (sin(ct * PI) * 0.95 + 0.85)
+			for c_idx in [3, 5, 8, 10, 13, 15]:
+				var cp_pos := cpts[c_idx] + Vector3.UP * 0.85
 				var coin := coin_scn.instantiate() as Node3D
 				if coin:
-					coin.position = cp
+					coin.position = cp_pos
 					root.add_child(coin)
 
-	set_active_shortcut_skips(skip_segs)
-	return {"skip_segs": skip_segs, "shortcuts": chosen}
+	_add_multimesh(root, box_m, deck_mat, deck_xforms, false, 185.0)
+	_add_multimesh(root, box_m, curb_mat, curb_xforms, false, 175.0)
+	_add_multimesh(root, box_m, accent_mat, glow_xforms, false, 195.0)
+	_add_multimesh(root, box_m, pier_mat, pier_xforms, false, 185.0)
+	_add_multimesh(root, cone_m, prop1_mat, prop1_xforms, false, 165.0)
+	_add_multimesh(root, sph_m, prop2_mat, prop2_xforms, false, 165.0)
+
+	set_active_shortcut_data(skip_segs, active_pts)
+	return {
+		"skip_segs": skip_segs,
+		"shortcuts": chosen,
+		"shortcut_pts": active_pts,
+		"shortcut_paths": shortcut_paths,
+		"extra_checkpoints": extra_checkpoints,
+	}
 
 

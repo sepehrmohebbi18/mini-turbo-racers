@@ -1,6 +1,7 @@
 extends Area3D
 
 signal checkpoint_reached(index: int, respawn_pos: Vector3, respawn_basis: Basis)
+signal ai_checkpoint_reached(index: int, ai_body: Node3D)
 
 @export var checkpoint_index: int = 0
 @export var is_finish_line: bool = false
@@ -341,3 +342,5 @@ func _make_emissive(col: Color, energy: float) -> StandardMaterial3D:
 func _on_body_entered(body: Node) -> void:
 	if body.is_in_group("player_car"):
 		checkpoint_reached.emit(checkpoint_index, global_position, global_transform.basis)
+	elif body.is_in_group("ai_car") and body is Node3D:
+		ai_checkpoint_reached.emit(checkpoint_index, body as Node3D)

@@ -65,9 +65,21 @@ var _ghost_node: Node3D = null
 var _ghost_playback: Array = []
 var _ghost_record: Array = []
 var _ghost_sample_timer: float = 0.0
+var _finish_sequence_active: bool = false
+var _player_crossed_finish: bool = false
+var _finish_order: Array[Dictionary] = []
+var _finished_ids: Dictionary = {}
+var _cutscene_winner_node: Node3D = null
+var _cutscene_trophy_holder: Node3D = null
+var _cutscene_trophy_mesh: Node3D = null
+var _cutscene_confetti: CPUParticles3D = null
+var _cutscene_start_msec: int = 0
+var _cutscene_duration_sec: float = 3.15
+var _cutscene_phase_updated: bool = false
 
 
 func _ready() -> void:
+	Engine.time_scale = 1.0
 	get_tree().paused = false
 	_track_id = force_track_id if force_track_id != "" else GameState.selected_track_id
 	_track_meta = GameState.get_track_data(_track_id)
@@ -645,6 +657,8 @@ func _build_track_from_data() -> void:
 		cp.is_finish_line = (i == 0)
 		cp.track_theme = _track_id
 		cp.checkpoint_reached.connect(_on_checkpoint_reached)
+		if i == 0 and cp.has_signal("ai_checkpoint_reached"):
+			cp.ai_checkpoint_reached.connect(_on_ai_checkpoint_reached)
 		track_holder.add_child(cp)
 
 	# Spawn linked shortcut checkpoint timing gates for shortcuts spanning 1 intermediate checkpoint
@@ -792,6 +806,8 @@ func _build_track_from_data() -> void:
 			start_xf.origin += (-start_xf.basis.z) * (4.0 + float(i) * 3.2)
 			ai.global_transform = start_xf
 			ai.setup_racer(rival_ids[i], ai_pts, start_wp_base, rival_offsets[i], rival_speeds[i], rival_teams[i])
+			if ai.has_signal("finished_race"):
+				ai.finished_race.connect(_on_ai_finished_race)
 			_ai_cars.append(ai)
 
 
@@ -1189,9 +1205,14 @@ func _connect_signals() -> void:
 
 
 func _start_countdown() -> void:
+	Engine.time_scale = 1.0
 	car.controls_enabled = false
 	_race_active = false
 	_race_finished = false
+	_finish_sequence_active = false
+	_player_crossed_finish = false
+	_finish_order.clear()
+	_finished_ids.clear()
 	for ai in _ai_cars:
 		ai.race_active = false
 
@@ -1269,7 +1290,15 @@ func _find_nearest_road_idx(cp_pos: Vector3) -> int:
 
 func _process(delta: float) -> void:
 	if chase_cam:
-		chase_cam.looking_back = _hud_looking_back or Input.is_action_pressed("look_back")
+		chase_cam.looking_back = (not _finish_sequence_active) and (_hud_looking_back or Input.is_action_pressed("look_back"))
+	if _finish_sequence_active and not _race_finished:
+		_race_time += delta
+		_process_victory_cutscene()
+		if _ember_particles and _cutscene_winner_node and is_instance_valid(_cutscene_winner_node):
+			_ember_particles.global_position = _cutscene_winner_node.global_position + Vector3(0.0, 1.5, 0.0)
+		if _snow_particles and _cutscene_winner_node and is_instance_valid(_cutscene_winner_node):
+			_snow_particles.global_position = _cutscene_winner_node.global_position + Vector3(0.0, 9.0, 0.0)
+		return
 	if _race_active and not _race_finished:
 		_race_time += delta
 		_hud_timer_accum += delta
@@ -1521,14 +1550,17 @@ func _on_ability_pressed() -> void:
 
 
 func _on_checkpoint_reached(idx: int, pos: Vector3, basis: Basis) -> void:
-	if _race_finished or not _race_active:
+	if _race_finished or (not _race_active and not _finish_sequence_active) or _player_crossed_finish:
 		return
 	if idx == _next_checkpoint_idx:
 		_respawn_pos = pos
 		_respawn_basis = basis
 		if idx == 0:
 			if _current_lap >= GameState.total_laps:
-				_finish_race()
+				_player_crossed_finish = true
+				_record_racer_cross(car, _race_time)
+				if not _finish_sequence_active:
+					_start_victory_cutscene(car)
 			else:
 				_current_lap += 1
 				_next_checkpoint_idx = 1
@@ -1539,8 +1571,9 @@ func _on_checkpoint_reached(idx: int, pos: Vector3, basis: Basis) -> void:
 					_trigger_lap2_dynamic_event()
 		else:
 			_next_checkpoint_idx = (idx + 1) % _total_checkpoints
-			AudioManager.play_sfx("checkpoint", 1.0, -5.0)
-			hud.show_toast("CHECKPOINT!", Color(0.35, 0.95, 0.55))
+			if not _finish_sequence_active:
+				AudioManager.play_sfx("checkpoint", 1.0, -5.0)
+				hud.show_toast("CHECKPOINT!", Color(0.35, 0.95, 0.55))
 
 
 func _trigger_lap2_dynamic_event() -> void:
@@ -1612,37 +1645,328 @@ func _trigger_lap2_dynamic_event() -> void:
 				dynamic_holder.add_child(blk)
 
 
-func _finish_race() -> void:
-	_race_finished = true
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+
+
+func _on_ai_checkpoint_reached(idx: int, ai_body: Node3D) -> void:
+	if idx != 0 or _race_finished or (not _race_active and not _finish_sequence_active):
+		return
+	if ai_body == null or not is_instance_valid(ai_body) or not ai_body.has_method("can_cross_finish_lap"):
+		return
+	if ai_body.can_cross_finish_lap(GameState.total_laps):
+		ai_body.has_finished_race = true
+		ai_body.current_lap = maxi(int(ai_body.current_lap), GameState.total_laps + 1)
+		_on_ai_finished_race(ai_body)
+
+
+func _on_ai_finished_race(ai_node: Node3D) -> void:
+	if _race_finished or (not _race_active and not _finish_sequence_active):
+		return
+	if ai_node == null or not is_instance_valid(ai_node):
+		return
+	_record_racer_cross(ai_node, _race_time)
+	if not _finish_sequence_active:
+		_start_victory_cutscene(ai_node)
+	elif ai_node != _cutscene_winner_node:
+		ai_node.race_active = false
+
+
+func _record_racer_cross(racer: Node3D, cross_time: float) -> void:
+	if racer == null or not is_instance_valid(racer):
+		return
+	var rid := racer.get_instance_id()
+	if _finished_ids.has(rid):
+		return
+	_finished_ids[rid] = true
+	var is_p := (racer == car)
+	var r_name := str(GameState.get_car_data(GameState.selected_car_id).get("name", "Player")) if is_p else str(racer.racer_name)
+	var r_car_id := GameState.selected_car_id if is_p else (str(racer.call("get_car_id")) if racer.has_method("get_car_id") else "comet_mini")
+	var r_team := 0 if is_p else int(racer.team_id)
+	if not is_p:
+		racer.finish_time = cross_time
+	_finish_order.append({
+		"node_id": rid,
+		"name": r_name,
+		"car_id": r_car_id,
+		"is_player": is_p,
+		"team_id": r_team,
+		"crossed": true,
+		"finish_time": cross_time,
+		"lap": GameState.total_laps,
+		"total_laps": GameState.total_laps,
+		"score": float(GameState.total_laps + 1) * 1000.0 + 999.0 - float(_finish_order.size()),
+	})
+
+
+func _start_victory_cutscene(winner_node: Node3D) -> void:
+	if _finish_sequence_active or _race_finished:
+		return
+	_finish_sequence_active = true
 	_race_active = false
+	_cutscene_winner_node = winner_node
+	_cutscene_start_msec = Time.get_ticks_msec()
+	_cutscene_phase_updated = false
 	car.controls_enabled = false
-	for ai in _ai_cars:
-		ai.race_active = false
 	AudioManager.stop_vehicle_loops()
 	AudioManager.play_sfx("finish_jingle", 1.0, -2.0)
 	PillowfortGamepad.clear_controls()
 
-	# Calculate final place & award Coins!
-	var player_score := float(_current_lap) * 1000.0 + 999.0
-	var place := 1
+	if winner_node and is_instance_valid(winner_node) and winner_node.has_method("trigger_victory_celebration"):
+		winner_node.trigger_victory_celebration()
 	for ai in _ai_cars:
-		if ai.get_progress_score() > player_score:
-			place += 1
+		if is_instance_valid(ai) and ai != winner_node and ai.has_method("start_finish_coast"):
+			ai.start_finish_coast()
+
+	_spawn_victory_celebration(winner_node)
+	if chase_cam and chase_cam.has_method("start_victory_orbit"):
+		chase_cam.start_victory_orbit(winner_node)
+	if not _finish_order.is_empty():
+		hud.show_victory_cutscene(_finish_order[0])
+	Engine.time_scale = 0.36
+
+
+func _spawn_victory_celebration(winner_node: Node3D) -> void:
+	if winner_node == null or not is_instance_valid(winner_node):
+		return
+	if _cutscene_trophy_holder and is_instance_valid(_cutscene_trophy_holder):
+		_cutscene_trophy_holder.queue_free()
+	if _cutscene_confetti and is_instance_valid(_cutscene_confetti):
+		_cutscene_confetti.queue_free()
+
+	_cutscene_trophy_holder = Node3D.new()
+	_cutscene_trophy_holder.name = "VictoryTrophyHolder"
+	dynamic_holder.add_child(_cutscene_trophy_holder)
+
+	_cutscene_trophy_mesh = Node3D.new()
+	_cutscene_trophy_holder.add_child(_cutscene_trophy_mesh)
+
+	var gold_mat := StandardMaterial3D.new()
+	gold_mat.albedo_color = Color(1.0, 0.84, 0.16)
+	gold_mat.metallic = 0.92
+	gold_mat.roughness = 0.16
+	gold_mat.emission_enabled = true
+	gold_mat.emission = Color(1.0, 0.76, 0.10)
+	gold_mat.emission_energy_multiplier = 0.55
+
+	var base_mat := StandardMaterial3D.new()
+	base_mat.albedo_color = Color(0.10, 0.12, 0.18)
+	base_mat.roughness = 0.30
+	base_mat.metallic = 0.45
+
+	var gem_mat := StandardMaterial3D.new()
+	gem_mat.albedo_color = Color(0.22, 0.96, 1.0)
+	gem_mat.emission_enabled = true
+	gem_mat.emission = Color(0.22, 0.96, 1.0)
+	gem_mat.emission_energy_multiplier = 1.8
+
+	var parts := [
+		{"type": "cyl", "r1": 0.42, "r2": 0.48, "h": 0.16, "y": 0.0, "mat": base_mat},
+		{"type": "cyl", "r1": 0.14, "r2": 0.24, "h": 0.32, "y": 0.24, "mat": gold_mat},
+		{"type": "cyl", "r1": 0.48, "r2": 0.18, "h": 0.50, "y": 0.62, "mat": gold_mat},
+		{"type": "torus", "r1": 0.15, "r2": 0.22, "x": -0.44, "y": 0.64, "mat": gold_mat},
+		{"type": "torus", "r1": 0.15, "r2": 0.22, "x": 0.44, "y": 0.64, "mat": gold_mat},
+		{"type": "star", "r": 0.18, "y": 1.06, "mat": gem_mat},
+	]
+	for p in parts:
+		var mi := MeshInstance3D.new()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.material_override = p["mat"]
+		if p["type"] == "cyl":
+			var cm := CylinderMesh.new()
+			cm.top_radius = p["r1"]
+			cm.bottom_radius = p["r2"]
+			cm.height = p["h"]
+			cm.radial_segments = 14
+			mi.mesh = cm
+			mi.position = Vector3(0.0, p["y"], 0.0)
+		elif p["type"] == "torus":
+			var tm := TorusMesh.new()
+			tm.inner_radius = p["r1"]
+			tm.outer_radius = p["r2"]
+			mi.mesh = tm
+			mi.position = Vector3(p["x"], p["y"], 0.0)
+			mi.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		else:
+			var sm := CylinderMesh.new()
+			sm.top_radius = 0.01
+			sm.bottom_radius = p["r"]
+			sm.height = 0.32
+			sm.radial_segments = 5
+			mi.mesh = sm
+			mi.position = Vector3(0.0, p["y"], 0.0)
+		_cutscene_trophy_mesh.add_child(mi)
+
+	_cutscene_trophy_holder.scale = Vector3(0.76, 0.76, 0.76)
+	_cutscene_trophy_holder.global_position = winner_node.global_position + Vector3.UP * 1.88
+
+	# Confetti fountain erupting around winner car
+	var cmat := StandardMaterial3D.new()
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cmat.vertex_color_use_as_albedo = true
+	cmat.albedo_color = Color.WHITE
+	var cmesh := BoxMesh.new()
+	cmesh.size = Vector3(0.28, 0.04, 0.16)
+	cmesh.material = cmat
+
+	var cgrad := Gradient.new()
+	cgrad.set_color(0, Color(1.0, 0.86, 0.14))
+	cgrad.add_point(0.25, Color(1.0, 0.24, 0.68))
+	cgrad.add_point(0.50, Color(0.18, 0.94, 1.0))
+	cgrad.add_point(0.75, Color(0.36, 0.98, 0.42))
+	cgrad.set_color(1, Color(1.0, 0.44, 0.16))
+
+	_cutscene_confetti = CPUParticles3D.new()
+	_cutscene_confetti.name = "VictoryConfetti"
+	_cutscene_confetti.amount = 160
+	_cutscene_confetti.lifetime = 2.6
+	_cutscene_confetti.preprocess = 0.28
+	_cutscene_confetti.explosiveness = 0.25
+	_cutscene_confetti.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_cutscene_confetti.emission_sphere_radius = 1.6
+	_cutscene_confetti.direction = Vector3(0.0, 1.0, 0.0)
+	_cutscene_confetti.spread = 52.0
+	_cutscene_confetti.initial_velocity_min = 6.5
+	_cutscene_confetti.initial_velocity_max = 12.0
+	_cutscene_confetti.gravity = Vector3(0.0, -7.8, 0.0)
+	_cutscene_confetti.angular_velocity_min = -320.0
+	_cutscene_confetti.angular_velocity_max = 320.0
+	_cutscene_confetti.scale_amount_min = 0.8
+	_cutscene_confetti.scale_amount_max = 1.4
+	_cutscene_confetti.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cutscene_confetti.color_initial_ramp = cgrad
+	_cutscene_confetti.mesh = cmesh
+	_cutscene_confetti.emitting = true
+	dynamic_holder.add_child(_cutscene_confetti)
+	_cutscene_confetti.global_position = winner_node.global_position + Vector3.UP * 1.15
+
+
+func _process_victory_cutscene() -> void:
+	var real_elapsed := float(Time.get_ticks_msec() - _cutscene_start_msec) * 0.001
+	if real_elapsed < 1.10:
+		Engine.time_scale = 0.36
+	elif real_elapsed < 1.85:
+		Engine.time_scale = lerpf(0.36, 1.0, (real_elapsed - 1.10) / 0.75)
+	else:
+		Engine.time_scale = 1.0
+		if not _cutscene_phase_updated:
+			_cutscene_phase_updated = true
+			hud.set_victory_phase_text("STANDINGS NEXT...")
+
+	if _cutscene_winner_node and is_instance_valid(_cutscene_winner_node):
+		if _cutscene_trophy_holder and is_instance_valid(_cutscene_trophy_holder):
+			_cutscene_trophy_holder.global_position = _cutscene_winner_node.global_position + Vector3.UP * (1.88 + sin(real_elapsed * 4.2) * 0.09)
+		if _cutscene_trophy_mesh and is_instance_valid(_cutscene_trophy_mesh):
+			_cutscene_trophy_mesh.rotation.y = real_elapsed * 2.1
+		if _cutscene_confetti and is_instance_valid(_cutscene_confetti):
+			_cutscene_confetti.global_position = _cutscene_winner_node.global_position + Vector3.UP * 1.15
+
+	if real_elapsed >= _cutscene_duration_sec:
+		_finalize_race_and_show_results()
+
+
+func _build_final_standings() -> Array[Dictionary]:
+	var standings: Array[Dictionary] = []
+	for entry in _finish_order:
+		standings.append(entry.duplicate(true))
+
+	var uncrossed: Array[Dictionary] = []
+	var pid := car.get_instance_id()
+	if not _finished_ids.has(pid):
+		var p_score := float(_current_lap) * 1000.0 + _compute_player_lap_progress()
+		uncrossed.append({
+			"node_id": pid,
+			"name": str(GameState.get_car_data(GameState.selected_car_id).get("name", "Player")),
+			"car_id": GameState.selected_car_id,
+			"is_player": true,
+			"team_id": 0,
+			"crossed": false,
+			"finish_time": _race_time,
+			"lap": _current_lap,
+			"total_laps": GameState.total_laps,
+			"score": p_score,
+		})
+	for ai in _ai_cars:
+		if not is_instance_valid(ai):
+			continue
+		var aid := ai.get_instance_id()
+		if _finished_ids.has(aid):
+			continue
+		var a_car_id := str(ai.call("get_car_id")) if ai.has_method("get_car_id") else "comet_mini"
+		uncrossed.append({
+			"node_id": aid,
+			"name": str(ai.racer_name),
+			"car_id": a_car_id,
+			"is_player": false,
+			"team_id": int(ai.team_id),
+			"crossed": false,
+			"finish_time": _race_time,
+			"lap": mini(int(ai.current_lap), GameState.total_laps),
+			"total_laps": GameState.total_laps,
+			"score": float(ai.get_progress_score()),
+		})
+
+	uncrossed.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["score"]) > float(b["score"])
+	)
+	for u in uncrossed:
+		standings.append(u)
+
+	var win_time := float(standings[0]["finish_time"]) if not standings.is_empty() else _race_time
+	var win_score := float(GameState.total_laps + 1) * 1000.0
+	for i in range(standings.size()):
+		standings[i]["rank"] = i + 1
+		if i == 0:
+			standings[i]["gap_sec"] = 0.0
+		elif bool(standings[i].get("crossed", false)):
+			standings[i]["gap_sec"] = maxf(0.01, float(standings[i]["finish_time"]) - win_time)
+		else:
+			var sc_diff := maxf(10.0, win_score - float(standings[i]["score"]))
+			standings[i]["gap_sec"] = clampf(sc_diff * 0.032, 0.3, 59.9)
+	return standings
+
+
+func _finalize_race_and_show_results() -> void:
+	Engine.time_scale = 1.0
+	_finish_sequence_active = false
+	_race_finished = true
+	_race_active = false
+	car.controls_enabled = false
+	car.celebrating = false
+	for ai in _ai_cars:
+		if is_instance_valid(ai):
+			ai.race_active = false
+			ai.celebrating = false
+	AudioManager.stop_vehicle_loops()
+	PillowfortGamepad.clear_controls()
+	hud.hide_victory_cutscene(false)
+
+	var standings := _build_final_standings()
+	var place := 1
+	var player_time := _race_time
+	for entry in standings:
+		if bool(entry.get("is_player", false)):
+			place = int(entry.get("rank", 1))
+			player_time = float(entry.get("finish_time", _race_time))
+			break
+
 	var place_rewards: Array[int] = [250, 160, 100, 60]
 	var reward: int = place_rewards[clampi(place - 1, 0, 3)]
 	var total_earned: int = _session_coins + reward
 	GameState.add_coins(total_earned)
 
-	var is_best := GameState.record_track_time(_track_id, _race_time)
-	if GameState.game_mode == "time_trial" and (is_best or _ghost_playback.is_empty()):
-		GameState.save_ghost_recording(_track_id, _ghost_record)
+	var is_best := false
+	if _player_crossed_finish or place == 1:
+		is_best = GameState.record_track_time(_track_id, player_time)
+		if GameState.game_mode == "time_trial" and (is_best or _ghost_playback.is_empty()):
+			GameState.save_ghost_recording(_track_id, _ghost_record)
 	if GameState.game_mode == "race_coop" or GameState.game_mode == "race_2v2":
 		GameState.add_mission_progress("coop_match", 1.0)
-	pause_menu.show_finish_screen(_race_time, is_best, place, total_earned)
+	pause_menu.show_finish_screen(player_time, is_best, place, total_earned, standings)
 
 
 func _on_respawn_requested() -> void:
-	if _race_finished:
+	if _race_finished or _finish_sequence_active:
 		return
 	car.respawn_at(_respawn_pos, _respawn_basis)
 	chase_cam.snap_to_target()
@@ -1677,7 +2001,7 @@ func _on_car_boost(boost_type: String) -> void:
 
 
 func _on_pause_requested() -> void:
-	if _race_finished:
+	if _race_finished or _finish_sequence_active:
 		return
 	get_tree().paused = true
 	AudioManager.set_paused_ducking(true)
@@ -1695,6 +2019,7 @@ func _on_resume_requested() -> void:
 
 
 func _on_restart_requested() -> void:
+	Engine.time_scale = 1.0
 	AudioManager.play_ui_click(1.0)
 	get_tree().paused = false
 	AudioManager.set_paused_ducking(false)
@@ -1703,6 +2028,7 @@ func _on_restart_requested() -> void:
 
 
 func _on_menu_requested() -> void:
+	Engine.time_scale = 1.0
 	AudioManager.play_ui_click(0.92)
 	get_tree().paused = false
 	AudioManager.set_paused_ducking(false)

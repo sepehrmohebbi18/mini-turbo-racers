@@ -91,6 +91,11 @@ theme_override_colors/font_color = Color(0.36, 0.98, 0.64, 1)
 text = "1ST PLACE  •  00:00.00"
 horizontal_alignment = 1
 
+[node name="StandingsVBox" type="VBoxContainer" parent="OverlayRoot/CenterContainer/Panel/VBox/ResultPanel/ResultVBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 5
+
 [node name="CoinsRow" type="HBoxContainer" parent="OverlayRoot/CenterContainer/Panel/VBox/ResultPanel/ResultVBox"]
 layout_mode = 2
 alignment = 1

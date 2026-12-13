@@ -56,6 +56,13 @@ var _last_hyper_state: int = -1
 var _last_drift_tier: int = -1
 var _last_drift_active: int = -1
 var _last_offtrack_msg: String = "__init__"
+var _victory_overlay: Control = null
+var _victory_title_lbl: Label = null
+var _victory_name_lbl: Label = null
+var _victory_role_lbl: Label = null
+var _victory_time_lbl: Label = null
+var _victory_phase_lbl: Label = null
+var _victory_car_tex: TextureRect = null
 
 
 class SpeedLinesOverlay extends Control:
@@ -420,6 +427,166 @@ func show_toast(text: String, color: Color, duration: float = 1.4) -> void:
 	toast_label.add_theme_color_override("font_color", color)
 	toast_label.visible = true
 	_toast_timer = duration
+
+
+func _ensure_victory_overlay() -> void:
+	if _victory_overlay != null:
+		return
+	var disp := UITheme.get_display_font()
+	var body := UITheme.get_body_font()
+
+	_victory_overlay = Control.new()
+	_victory_overlay.name = "VictoryCutsceneOverlay"
+	_victory_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_victory_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_victory_overlay.visible = false
+	add_child(_victory_overlay)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_theme_constant_override("margin_left", 36)
+	margin.add_theme_constant_override("margin_right", 36)
+	margin.add_theme_constant_override("margin_top", 20)
+	margin.add_theme_constant_override("margin_bottom", 24)
+	_victory_overlay.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(vbox)
+
+	# Top celebration banner
+	var top_center := CenterContainer.new()
+	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(top_center)
+
+	var top_panel := PanelContainer.new()
+	top_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.06, 0.10, 0.22, 0.88), Color(1.0, 0.84, 0.20, 0.98), 18, 3, 22, 10))
+	top_center.add_child(top_panel)
+
+	var top_row := HBoxContainer.new()
+	top_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_row.add_theme_constant_override("separation", 12)
+	top_panel.add_child(top_row)
+
+	var trophy_icon := UITheme.make_icon_rect("res://assets/icons/ui/trophy.png", Vector2(36, 36))
+	top_row.add_child(trophy_icon)
+
+	_victory_title_lbl = Label.new()
+	_victory_title_lbl.add_theme_font_override("font", disp)
+	_victory_title_lbl.add_theme_font_size_override("font_size", 32)
+	_victory_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.22))
+	_victory_title_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.10, 0.96))
+	_victory_title_lbl.add_theme_constant_override("outline_size", 6)
+	_victory_title_lbl.text = "FINISH!  •  RACE WINNER"
+	top_row.add_child(_victory_title_lbl)
+
+	_victory_time_lbl = Label.new()
+	_victory_time_lbl.add_theme_font_override("font", disp)
+	_victory_time_lbl.add_theme_font_size_override("font_size", 22)
+	_victory_time_lbl.add_theme_color_override("font_color", Color(0.42, 0.95, 1.0))
+	_victory_time_lbl.text = "00:00.00"
+	top_row.add_child(_victory_time_lbl)
+
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(spacer)
+
+	# Bottom winner spotlight card (leaves center open for 3D winner car + confetti + trophy!)
+	var bot_center := CenterContainer.new()
+	bot_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(bot_center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(620, 0)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.06, 0.11, 0.23, 0.92), Color(1.0, 0.84, 0.22, 0.96), 20, 3, 20, 12))
+	bot_center.add_child(card)
+
+	var card_row := HBoxContainer.new()
+	card_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	card_row.add_theme_constant_override("separation", 16)
+	card.add_child(card_row)
+
+	_victory_car_tex = TextureRect.new()
+	_victory_car_tex.custom_minimum_size = Vector2(64, 64)
+	_victory_car_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_victory_car_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	card_row.add_child(_victory_car_tex)
+
+	var text_col := VBoxContainer.new()
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.add_theme_constant_override("separation", 2)
+	card_row.add_child(text_col)
+
+	_victory_name_lbl = Label.new()
+	_victory_name_lbl.add_theme_font_override("font", disp)
+	_victory_name_lbl.add_theme_font_size_override("font_size", 30)
+	_victory_name_lbl.add_theme_color_override("font_color", Color.WHITE)
+	_victory_name_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.10, 0.95))
+	_victory_name_lbl.add_theme_constant_override("outline_size", 5)
+	text_col.add_child(_victory_name_lbl)
+
+	_victory_role_lbl = Label.new()
+	_victory_role_lbl.add_theme_font_override("font", disp)
+	_victory_role_lbl.add_theme_font_size_override("font_size", 17)
+	text_col.add_child(_victory_role_lbl)
+
+	_victory_phase_lbl = Label.new()
+	_victory_phase_lbl.add_theme_font_override("font", body)
+	_victory_phase_lbl.add_theme_font_size_override("font_size", 14)
+	_victory_phase_lbl.add_theme_color_override("font_color", Color(0.84, 0.92, 1.0, 0.92))
+	_victory_phase_lbl.text = "SLOW-MO REPLAY"
+	card_row.add_child(_victory_phase_lbl)
+
+
+func show_victory_cutscene(winner_info: Dictionary) -> void:
+	_ensure_victory_overlay()
+	root_margin.visible = false
+	offtrack_panel.visible = false
+	banner_label.visible = false
+	toast_label.visible = false
+	if _speed_lines != null:
+		_speed_lines.visible = false
+
+	var w_name := str(winner_info.get("name", "RACER")).to_upper()
+	var w_car_id := str(winner_info.get("car_id", "turbo_zip"))
+	var w_is_player := bool(winner_info.get("is_player", false))
+	var w_team := int(winner_info.get("team_id", 1))
+	var w_time := float(winner_info.get("finish_time", 0.0))
+
+	_victory_name_lbl.text = w_name
+	_victory_time_lbl.text = "  •  " + GameState.format_time(w_time)
+	_victory_car_tex.texture = UITheme.get_car_thumb(w_car_id)
+
+	if w_is_player:
+		_victory_title_lbl.text = "VICTORY!  •  1ST PLACE"
+		_victory_role_lbl.text = "YOU WIN THE RACE!"
+		_victory_role_lbl.add_theme_color_override("font_color", Color(0.32, 0.98, 0.62))
+	elif w_team == 0:
+		_victory_title_lbl.text = "TEAM VICTORY!  •  1ST PLACE"
+		_victory_role_lbl.text = "CO-OP ALLY CROSSED FIRST!"
+		_victory_role_lbl.add_theme_color_override("font_color", Color(0.34, 0.96, 0.68))
+	else:
+		_victory_title_lbl.text = "FINISH!  •  WINNER CROWNED"
+		_victory_role_lbl.text = "RIVAL BOT TAKES 1ST PLACE"
+		_victory_role_lbl.add_theme_color_override("font_color", Color(1.0, 0.68, 0.24))
+
+	_victory_phase_lbl.text = "SLOW-MO REPLAY"
+	_victory_overlay.visible = true
+
+
+func set_victory_phase_text(msg: String) -> void:
+	if _victory_phase_lbl != null:
+		_victory_phase_lbl.text = msg
+
+
+func hide_victory_cutscene(restore_hud: bool = false) -> void:
+	if _victory_overlay != null:
+		_victory_overlay.visible = false
+	root_margin.visible = restore_hud
 
 
 func _sync_button_steer() -> void:

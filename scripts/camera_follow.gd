@@ -20,6 +20,28 @@ var _ray_query: PhysicsRayQueryParameters3D = null
 var _exclude_rids: Array[RID] = []
 var _ai_nodes: Array = []
 var _ai_refresh_cd: float = 0.0
+var _victory_mode: bool = false
+var _victory_target: Node3D = null
+var _victory_time: float = 0.0
+var _victory_fwd: Vector3 = Vector3.FORWARD
+
+
+func start_victory_orbit(winner: Node3D) -> void:
+	_victory_mode = true
+	_victory_target = winner
+	_victory_time = 0.0
+	looking_back = false
+	if winner and is_instance_valid(winner):
+		var fwd := -winner.global_transform.basis.z
+		fwd.y = 0.0
+		_victory_fwd = fwd.normalized() if fwd.length_squared() > 0.001 else Vector3.FORWARD
+		_smoothed_forward = _victory_fwd
+
+
+func stop_victory_orbit() -> void:
+	_victory_mode = false
+	_victory_target = null
+	_victory_time = 0.0
 
 
 static func _exp_alpha(rate: float, delta: float) -> float:
@@ -66,6 +88,11 @@ func _refresh_cached_cars() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _victory_mode:
+		var real_dt := clampf(delta / maxf(Engine.time_scale, 0.05), 0.001, 0.05)
+		_update_victory_camera(real_dt)
+		return
+
 	if _target == null:
 		return
 
@@ -198,3 +225,47 @@ func _enforce_hard_opponent_bubble(cam_pos: Vector3, ai_nodes: Array) -> Vector3
 			result.x = ai_center.x + push_xz.x * maxf(horiz_dist, 3.15)
 			result.z = ai_center.z + push_xz.z * maxf(horiz_dist, 3.15)
 	return result
+
+
+func _update_victory_camera(real_dt: float) -> void:
+	var focus := _victory_target if (_victory_target and is_instance_valid(_victory_target)) else _target
+	if focus == null or not is_instance_valid(focus):
+		return
+	_victory_time += real_dt
+	var f_fwd := -focus.global_transform.basis.z
+	f_fwd.y = 0.0
+	if f_fwd.length_squared() > 0.001:
+		_victory_fwd = _victory_fwd.slerp(f_fwd.normalized(), _exp_alpha(4.5, real_dt)).normalized()
+
+	var t_norm := clampf(_victory_time / 3.2, 0.0, 1.0)
+	var orbit_ang := lerpf(0.62, -0.72, t_norm)
+	var orbit_dir := _victory_fwd.rotated(Vector3.UP, orbit_ang)
+	var pivot := focus.global_position + Vector3.UP * 1.05
+	var desired_pos := focus.global_position + orbit_dir * 5.65 + Vector3.UP * (2.40 + sin(_victory_time * 1.6) * 0.14)
+
+	var space := get_world_3d().direct_space_state
+	if space:
+		if _ai_nodes.is_empty():
+			_refresh_cached_cars()
+		if _ray_query == null:
+			_ray_query = PhysicsRayQueryParameters3D.new()
+			_ray_query.collision_mask = 3
+			_ray_query.collide_with_areas = false
+			_ray_query.collide_with_bodies = true
+			_ray_query.exclude = _exclude_rids
+		_ray_query.from = pivot
+		_ray_query.to = desired_pos
+		var hit := space.intersect_ray(_ray_query)
+		if not hit.is_empty():
+			var hit_pos: Vector3 = hit["position"]
+			var full_d := pivot.distance_to(desired_pos)
+			var hit_d := pivot.distance_to(hit_pos)
+			if full_d > 0.05:
+				desired_pos = pivot.lerp(desired_pos, clampf((hit_d - 0.50) / full_d, 0.42, 1.0))
+
+	desired_pos.y = maxf(desired_pos.y, focus.global_position.y + 1.45)
+	global_position = global_position.lerp(desired_pos, _exp_alpha(7.5, real_dt))
+	var look_pt := focus.global_position + Vector3.UP * 1.05
+	var desired_basis := global_transform.looking_at(look_pt, Vector3.UP).basis
+	global_transform.basis = global_transform.basis.slerp(desired_basis, _exp_alpha(9.0, real_dt)).orthonormalized()
+	fov = lerpf(fov, 56.0, _exp_alpha(6.0, real_dt))

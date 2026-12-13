@@ -119,6 +119,17 @@ var _hyper_emit_cd: float = 0.0
 var _ai_peers: Array = []
 var _peer_refresh_cd: float = 0.0
 var _car_bump_cds: Dictionary = {}
+var celebrating: bool = false
+var _celebrate_t: float = 0.0
+
+
+func trigger_victory_celebration() -> void:
+	celebrating = true
+	_celebrate_t = 0.0
+	controls_enabled = false
+	spinout_timer = 0.0
+	is_drifting = false
+	trigger_squash(Vector3(0.84, 1.24, 0.88))
 
 
 func set_road_centerline(pts: Array[Vector3]) -> void:
@@ -528,6 +539,12 @@ func _physics_process(delta: float) -> void:
 	if global_position.y < fall_respawn_y:
 		fell_off_track.emit()
 		return
+
+	if celebrating:
+		_celebrate_t += delta
+		var damp := 1.0 - minf(1.0, delta * 2.8)
+		linear_velocity.x *= damp
+		linear_velocity.z *= damp
 
 	if ability_cooldown > 0.0:
 		ability_cooldown = maxf(0.0, ability_cooldown - delta)
@@ -999,6 +1016,20 @@ func _update_visuals(delta: float, steer_input: float) -> void:
 	_squash_vel += force * delta
 	_squash_scale += _squash_vel * delta
 	body_pivot.scale = _squash_scale
+
+	if celebrating:
+		body_pivot.position.y = absf(sin(_celebrate_t * 7.2)) * 0.24
+		body_pivot.rotation.z = sin(_celebrate_t * 5.2) * 0.07
+		body_pivot.rotation.y = sin(_celebrate_t * 3.8) * 0.08
+		body_pivot.rotation.x = -0.06
+		_wheel_spin -= maxf(absf(forward_speed), 6.0) / wheel_radius * delta
+		_visual_steer = sin(_celebrate_t * 6.5) * 0.28
+		for i in range(4):
+			wheel_nodes[i].rotation.x = _wheel_spin
+			if i < 2:
+				wheel_nodes[i].rotation.y = _visual_steer
+		_vfx_t += delta
+		return
 
 	if spinout_timer > 0.0:
 		body_pivot.rotate_y(delta * 11.0)

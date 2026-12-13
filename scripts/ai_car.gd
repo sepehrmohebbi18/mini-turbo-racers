@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+signal finished_race(ai_node: Node3D)
+
 @export var racer_name: String = "Rival"
 @export var base_speed: float = 19.8
 @export var lane_offset: float = 0.0
@@ -53,6 +55,12 @@ var _excepted_ids: Dictionary = {}
 var obstacle_hit_count: int = 0
 var stuck_recovery_count: int = 0
 var last_obstacle_name: String = ""
+var has_finished_race: bool = false
+var finish_time: float = -1.0
+var celebrating: bool = false
+var coasting_after_finish: bool = false
+var _celebrate_t: float = 0.0
+var _celebrate_fwd: Vector3 = Vector3.FORWARD
 
 
 func _ready() -> void:
@@ -124,6 +132,47 @@ func _attach_team_marker() -> void:
 	m.emission_energy_multiplier = 1.4
 	_team_marker.material_override = m
 	add_child(_team_marker)
+
+
+func get_car_id() -> String:
+	return _car_id
+
+
+func can_cross_finish_lap(target_laps: int) -> bool:
+	if has_finished_race or is_eliminated:
+		return false
+	if current_lap > target_laps:
+		return true
+	if current_lap == target_laps and not waypoints.is_empty():
+		return current_wp_idx >= int(float(waypoints.size()) * 0.72)
+	return false
+
+
+func trigger_victory_celebration() -> void:
+	celebrating = true
+	coasting_after_finish = false
+	race_active = false
+	_celebrate_t = 0.0
+	var fwd := -global_transform.basis.z
+	fwd.y = 0.0
+	_celebrate_fwd = fwd.normalized() if fwd.length_squared() > 0.01 else Vector3.FORWARD
+	_spin_timer = 0.0
+	_slow_timer = 0.0
+	_knockback_vel = Vector3.ZERO
+	_squash = Vector3(0.84, 1.24, 0.88)
+
+
+func start_finish_coast() -> void:
+	if celebrating:
+		return
+	coasting_after_finish = true
+	race_active = false
+	_celebrate_t = 0.0
+	var fwd := -global_transform.basis.z
+	fwd.y = 0.0
+	_celebrate_fwd = fwd.normalized() if fwd.length_squared() > 0.01 else Vector3.FORWARD
+	if current_velocity_xz.length_squared() > 0.25:
+		_celebrate_fwd = current_velocity_xz.normalized()
 
 
 func get_progress_score() -> float:
@@ -288,6 +337,38 @@ func _physics_process(delta: float) -> void:
 	_squash += _squash_vel * delta
 	body_pivot.scale = _squash
 
+	if celebrating:
+		_celebrate_t += delta
+		var glide := lerpf(9.5, 0.0, clampf(_celebrate_t / 0.85, 0.0, 1.0))
+		if glide > 0.05:
+			var col_c := move_and_collide(_celebrate_fwd * glide * delta, false, 0.02)
+			if col_c != null and col_c.get_normal().y <= 0.45:
+				_celebrate_t = maxf(_celebrate_t, 0.85)
+		var surf_c := _sample_road_surface(global_position, global_position.y - 0.22)
+		global_position.y = lerpf(global_position.y, float(surf_c["y"]) + 0.22, 1.0 - exp(-14.0 * delta))
+		body_pivot.position.y = absf(sin(_celebrate_t * 7.2)) * 0.24
+		body_pivot.rotation.z = sin(_celebrate_t * 5.2) * 0.07
+		body_pivot.rotation.y = sin(_celebrate_t * 3.8) * 0.08
+		_wheel_spin -= (maxf(glide, 5.5) / 0.40) * delta
+		for wi in range(wheels.size()):
+			wheels[wi].rotation.x = _wheel_spin
+			if wi < 2:
+				wheels[wi].rotation.y = sin(_celebrate_t * 6.5) * 0.28
+		return
+
+	if coasting_after_finish:
+		_celebrate_t += delta
+		var cspd := lerpf(current_velocity_xz.length(), 0.0, 1.0 - exp(-5.2 * delta))
+		current_velocity_xz = _celebrate_fwd * cspd
+		if cspd > 0.08:
+			move_and_collide(current_velocity_xz * delta, false, 0.02)
+		var surf_f := _sample_road_surface(global_position, global_position.y - 0.22)
+		global_position.y = lerpf(global_position.y, float(surf_f["y"]) + 0.22, 1.0 - exp(-14.0 * delta))
+		_wheel_spin -= (cspd / 0.40) * delta
+		for wi in range(wheels.size()):
+			wheels[wi].rotation.x = _wheel_spin
+		return
+
 	if not race_active:
 		# Eager idle engine hum while waiting on starting grid
 		body_pivot.position.y = sin(_idle_t * 24.0 + _idle_phase) * 0.005
@@ -346,8 +427,17 @@ func _physics_process(delta: float) -> void:
 	if flat_dist < 6.5:
 		var prev_idx := current_wp_idx
 		current_wp_idx = (current_wp_idx + 1) % n_wps
-		if current_wp_idx < prev_idx:
+		if current_wp_idx < prev_idx and not has_finished_race:
 			current_lap += 1
+	if not has_finished_race and current_lap > GameState.total_laps and n_wps >= 2:
+		var fin_pt := waypoints[0]
+		var fin_fwd := waypoints[1] - fin_pt
+		fin_fwd.y = 0.0
+		if fin_fwd.length_squared() > 0.01:
+			var passed_plane := (Vector3(global_position.x - fin_pt.x, 0.0, global_position.z - fin_pt.z)).dot(fin_fwd.normalized()) >= -0.8
+			if passed_plane or current_wp_idx >= 1:
+				has_finished_race = true
+				finished_race.emit(self)
 
 	var spd := base_speed
 	if _boost_timer > 0.0:

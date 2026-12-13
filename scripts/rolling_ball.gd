@@ -98,3 +98,5 @@ func _on_ball_hit(body: Node) -> void:
 		if body.has_method("trigger_squash"):
 			body.trigger_squash(Vector3(1.26, 0.74, 0.86))
 		AudioManager.play_sfx("land", 0.78, -2.0)
+	elif body.is_in_group("ai_car") and body.has_method("apply_obstacle_hit"):
+		body.apply_obstacle_hit("rolling_ball", ball_visual.global_position)

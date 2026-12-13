@@ -8,6 +8,25 @@ extends RigidBody3D
 
 var _smashed: bool = false
 var _home_transform: Transform3D
+var _wobble_cd: float = 0.0
+
+
+func trigger_ai_wobble(attacker_pos: Vector3) -> void:
+	if _smashed or _wobble_cd > 0.0:
+		return
+	_wobble_cd = 0.35
+	var tw := create_tween()
+	var tilt_dir := (global_position - attacker_pos)
+	tilt_dir.y = 0.0
+	var axis := tilt_dir.normalized().cross(Vector3.UP) if tilt_dir.length_squared() > 0.01 else Vector3.RIGHT
+	if axis.length_squared() > 0.01:
+		axis = axis.normalized()
+		tw.tween_property(self, "scale", Vector3(1.12, 0.88, 1.12), 0.08)
+		tw.tween_property(self, "scale", Vector3.ONE, 0.14)
+	get_tree().create_timer(0.35).timeout.connect(func():
+		if is_instance_valid(self):
+			_wobble_cd = 0.0
+	)
 
 
 func _ready() -> void:

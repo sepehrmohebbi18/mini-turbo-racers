@@ -41,6 +41,48 @@ var _peer_refresh_cd: float = 0.0
 var _idle_phase: float = randf() * TAU
 var _idle_t: float = 0.0
 
+var car_weight: float = 1.0
+var current_velocity_xz: Vector3 = Vector3.ZERO
+var _in_slow_zone_count: int = 0
+var _stuck_timer: float = 0.0
+var _avoid_timer: float = 0.0
+var _avoid_side: float = 1.0
+var _obstacle_hit_cd: float = 0.0
+var _peer_bump_cds: Dictionary = {}
+var _excepted_ids: Dictionary = {}
+var obstacle_hit_count: int = 0
+var stuck_recovery_count: int = 0
+var last_obstacle_name: String = ""
+
+
+func _ready() -> void:
+	collision_layer = 1
+	collision_mask = 3
+	call_deferred("_sync_collision_exceptions")
+
+
+func _sync_collision_exceptions() -> void:
+	if not is_inside_tree():
+		return
+	for p in get_tree().get_nodes_in_group("player_car"):
+		if p is PhysicsBody3D and is_instance_valid(p):
+			var pid := p.get_instance_id()
+			if not _excepted_ids.has(pid):
+				add_collision_exception_with(p)
+				if p.has_method("add_collision_exception_with"):
+					(p as PhysicsBody3D).add_collision_exception_with(self)
+				_excepted_ids[pid] = true
+	for peer in _ai_peers:
+		if peer != self and peer is PhysicsBody3D and is_instance_valid(peer):
+			var aid: int = (peer as Object).get_instance_id()
+			if not _excepted_ids.has(aid):
+				add_collision_exception_with(peer)
+				_excepted_ids[aid] = true
+
+
+func get_weight() -> float:
+	return car_weight
+
 
 func setup_racer(car_id: String, path_pts: Array[Vector3], start_idx: int, offset_x: float, speed_val: float, p_team: int = 1) -> void:
 	_car_id = car_id
@@ -50,9 +92,11 @@ func setup_racer(car_id: String, path_pts: Array[Vector3], start_idx: int, offse
 	base_speed = speed_val
 	team_id = p_team
 	var cdata := GameState.get_car_data(car_id)
+	car_weight = 0.88 + (float(cdata.get("weight", cdata.get("armor", 60.0))) - 50.0) * 0.005
 	racer_name = str(cdata.get("name", "Rival"))
 	CarVisuals.apply_car_appearance(car_body, wheels, cdata, "default", "none", "none")
 	_attach_team_marker()
+	_sync_collision_exceptions()
 
 
 func _attach_team_marker() -> void:
@@ -147,9 +191,73 @@ func apply_combat_hit(kind: String, hit_pos: Vector3, attacker_team: int = -1) -
 			_squash = Vector3(1.26, 0.76, 0.86)
 
 
+func apply_car_impulse(impulse_vel: Vector3, spin_dur: float = 0.0, slow_dur: float = 0.25, contact_squash: Vector3 = Vector3(1.18, 0.84, 1.12)) -> void:
+	if is_eliminated:
+		return
+	var imp := Vector3(impulse_vel.x, 0.0, impulse_vel.z)
+	if imp.length() > 30.0:
+		imp = imp.normalized() * 30.0
+	_knockback_vel += imp
+	if _knockback_vel.length() > 32.0:
+		_knockback_vel = _knockback_vel.normalized() * 32.0
+	if spin_dur > 0.0:
+		_spin_timer = maxf(_spin_timer, spin_dur)
+	if slow_dur > 0.0:
+		_slow_timer = maxf(_slow_timer, slow_dur)
+	_squash = contact_squash
+
+
+func push_by_physics(delta_xz: Vector3) -> KinematicCollision3D:
+	var motion := Vector3(delta_xz.x, 0.0, delta_xz.z)
+	if motion.length_squared() < 1e-6:
+		return null
+	var col := move_and_collide(motion, false, 0.02)
+	if col != null:
+		var n := col.get_normal()
+		if n.y <= 0.45:
+			var obj := col.get_collider()
+			last_obstacle_name = str(obj.name) if obj != null else "Wall"
+			if obj != null and obj.has_method("trigger_ai_wobble"):
+				obj.trigger_ai_wobble(global_position)
+			_slow_timer = maxf(_slow_timer, 0.85)
+			_stuck_timer += get_physics_process_delta_time() * 1.8
+	return col
+
+
+func apply_obstacle_hit(kind: String, hit_pos: Vector3) -> void:
+	if is_eliminated:
+		return
+	obstacle_hit_count += 1
+	last_obstacle_name = kind
+	var push := (global_position - hit_pos)
+	push.y = 0.0
+	if push.length_squared() < 0.01:
+		push = global_transform.basis.z
+	push = push.normalized()
+	match kind:
+		"rolling_ball":
+			_knockback_vel = push * clampf(16.5 / maxf(0.75, car_weight), 11.0, 21.0)
+			_spin_timer = maxf(_spin_timer, 0.95)
+			_slow_timer = maxf(_slow_timer, 1.25)
+			_bounce_vel_y = minf(_bounce_vel_y + 3.8, 4.4)
+			_squash = Vector3(1.26, 0.74, 0.86)
+		"pendulum":
+			_knockback_vel = push * clampf(15.5 / maxf(0.75, car_weight), 10.0, 20.0)
+			_spin_timer = maxf(_spin_timer, 0.90)
+			_slow_timer = maxf(_slow_timer, 1.15)
+			_squash = Vector3(1.28, 0.72, 0.85)
+		_:
+			_knockback_vel = push * clampf(11.0 / maxf(0.75, car_weight), 7.5, 14.0)
+			_slow_timer = maxf(_slow_timer, 0.95)
+			_squash = Vector3(1.20, 0.80, 0.88)
+
+
 func set_in_slow_zone(entering: bool) -> void:
 	if entering:
-		_slow_timer = maxf(_slow_timer, 0.55)
+		_in_slow_zone_count += 1
+		_slow_timer = maxf(_slow_timer, 0.65)
+	else:
+		_in_slow_zone_count = maxi(0, _in_slow_zone_count - 1)
 
 
 func _sample_road_surface(pos: Vector3, fallback_y: float) -> Dictionary:
@@ -225,7 +333,12 @@ func _physics_process(delta: float) -> void:
 	if seg_dir.length_squared() > 0.01:
 		right_v = seg_dir.normalized().cross(Vector3.UP).normalized()
 
-	var aim_pos := target_pt + right_v * lane_offset
+	var aim_offset := lane_offset
+	if _avoid_timer > 0.0:
+		_avoid_timer -= delta
+		aim_offset = clampf(lane_offset + _avoid_side * 4.2, -4.6, 4.6)
+
+	var aim_pos := target_pt + right_v * aim_offset
 	var to_aim := aim_pos - global_position
 	var flat_to_aim := Vector3(to_aim.x, 0.0, to_aim.z)
 	var flat_dist := flat_to_aim.length()
@@ -240,33 +353,140 @@ func _physics_process(delta: float) -> void:
 	if _boost_timer > 0.0:
 		spd *= 1.22
 	if _spin_timer > 0.0:
-		spd *= 0.38
-	elif _slow_timer > 0.0:
-		spd *= 0.58
+		spd *= 0.35
+	elif _slow_timer > 0.0 or _in_slow_zone_count > 0:
+		spd *= 0.52
 
 	var move_dir := flat_to_aim.normalized() if flat_dist > 0.05 else (-global_transform.basis.z)
-	var target_vel := move_dir * spd + Vector3(_knockback_vel.x, 0.0, _knockback_vel.z)
-	_knockback_vel = _knockback_vel.lerp(Vector3.ZERO, delta * 5.5)
+	if _spin_timer > 0.0 and _knockback_vel.length_squared() > 2.0:
+		# While spinning out, reduced lateral grip lets shoved momentum carry the rival across lanes
+		move_dir = (move_dir * 0.45 + _knockback_vel.normalized() * 0.55).normalized()
+	elif _avoid_timer > 0.45:
+		# Briefly ease backward/laterally off obstacle before accelerating past it
+		move_dir = (move_dir * 0.25 + right_v * _avoid_side * 0.75 - (-global_transform.basis.z) * 0.35).normalized()
 
-	# AI-to-AI rear/side bump momentum transfer: rear car knocks front car aside instead of stalling
+	var target_vel := move_dir * spd + Vector3(_knockback_vel.x, 0.0, _knockback_vel.z)
+	var kb_damp := 3.4 if _spin_timer > 0.0 else 5.2
+	_knockback_vel = _knockback_vel.lerp(Vector3.ZERO, delta * kb_damp)
+
+	# Decay collision cooldowns
+	if _obstacle_hit_cd > 0.0:
+		_obstacle_hit_cd = maxf(0.0, _obstacle_hit_cd - delta)
+	for pid_k in _peer_bump_cds.keys():
+		var cd_v := float(_peer_bump_cds[pid_k]) - delta
+		if cd_v <= 0.0:
+			_peer_bump_cds.erase(pid_k)
+		else:
+			_peer_bump_cds[pid_k] = cd_v
+
+	# Symmetric AI-to-AI car physics (momentum transfer + weight-weighted separation)
 	_peer_refresh_cd -= delta
 	if _peer_refresh_cd <= 0.0 or _ai_peers.is_empty():
-		_peer_refresh_cd = 1.0
+		_peer_refresh_cd = 0.75
 		_ai_peers = get_tree().get_nodes_in_group("ai_car")
+		_sync_collision_exceptions()
 	for other in _ai_peers:
 		if other == self or not (other is Node3D) or not is_instance_valid(other):
 			continue
 		var diff := (other as Node3D).global_position - global_position
+		if absf(diff.y) > 1.35:
+			continue
 		diff.y = 0.0
 		var dist_sq := diff.length_squared()
-		if dist_sq > 0.0025 and dist_sq < 5.5225:
+		if dist_sq > 0.0025 and dist_sq < 4.6225: # < 2.15m
 			var dist := sqrt(dist_sq)
-			var dir_to_other := diff / dist
-			if move_dir.dot(dir_to_other) > 0.35 and other.has_method("apply_ram_impulse"):
-				other.apply_ram_impulse(target_vel, global_position)
+			var n := diff / dist
+			var pen := 2.15 - dist
+			var oid: int = (other as Object).get_instance_id()
+			# Separate cleanly via physics so neither bot passes through obstacles when shoved
+			if other.has_method("push_by_physics"):
+				other.push_by_physics(n * (pen * 0.55))
+			# Momentum transfer when closing
+			var o_vel := Vector3.ZERO
+			if other.get("current_velocity_xz") is Vector3:
+				o_vel = other.get("current_velocity_xz")
+			var v_rel_n := (target_vel - o_vel).dot(n)
+			if v_rel_n > 1.2 and not _peer_bump_cds.has(oid) and other.has_method("apply_car_impulse"):
+				_peer_bump_cds[oid] = 0.22
+				var m_other := float(other.call("get_weight")) if other.has_method("get_weight") else 1.0
+				var ratio := clampf(car_weight / (car_weight + m_other), 0.35, 0.70)
+				var side_vec := n.cross(Vector3.UP).normalized()
+				var s_sign := 1.0 if (other as Node3D).global_transform.basis.x.dot(n) >= 0.0 else -1.0
+				var push_spd := clampf(v_rel_n * (1.05 + 0.55 * ratio) + 4.5, 7.5, 21.0)
+				var spin_d := 0.55 if (v_rel_n > 4.5 and absf(move_dir.dot(n)) < 0.75) else 0.0
+				other.apply_car_impulse(n * push_spd + side_vec * (s_sign * 4.0), spin_d, 0.35)
+				_knockback_vel -= n * clampf(v_rel_n * (1.0 - ratio) * 0.45, 1.0, 4.5)
 
-	global_position.x += target_vel.x * delta
-	global_position.z += target_vel.z * delta
+	# Solid-body XZ movement via move_and_collide (up to 2 slide steps) so bots NEVER ghost through obstacles or walls!
+	var prev_xz := Vector3(global_position.x, 0.0, global_position.z)
+	var rem := Vector3(target_vel.x, 0.0, target_vel.z) * delta
+	var hit_solid_obstacle := false
+	for _slide_i in range(2):
+		if rem.length_squared() < 1e-7:
+			break
+		var col := move_and_collide(rem, false, 0.02)
+		if col == null:
+			break
+		var cn := col.get_normal()
+		if cn.y > 0.45:
+			# Ignore gentle upward road slope steps; carry remaining XZ cleanly
+			var flat_rem := rem - col.get_travel()
+			flat_rem.y = 0.0
+			global_position.y += maxf(0.0, col.get_travel().y)
+			rem = flat_rem
+			continue
+		hit_solid_obstacle = true
+		var hit_obj := col.get_collider()
+		var wn := Vector3(cn.x, 0.0, cn.z)
+		wn = wn.normalized() if wn.length_squared() > 0.001 else -move_dir
+		var is_block := hit_obj != null and (hit_obj as Node).is_in_group("destructible_blocks")
+		if _obstacle_hit_cd <= 0.0:
+			_obstacle_hit_cd = 0.42
+			obstacle_hit_count += 1
+			last_obstacle_name = str(hit_obj.name) if hit_obj != null else "Wall"
+			if is_block and hit_obj.has_method("trigger_ai_wobble"):
+				hit_obj.trigger_ai_wobble(global_position)
+			var into_spd := maxf(0.0, -target_vel.dot(wn))
+			_slow_timer = maxf(_slow_timer, 1.05 if is_block else 0.70)
+			if is_block and into_spd > 4.0:
+				_knockback_vel += wn * clampf(into_spd * 0.38 + 2.8, 3.0, 9.5)
+				if absf(move_dir.dot(wn)) < 0.85 and into_spd > 9.0:
+					_spin_timer = maxf(_spin_timer, 0.50)
+			_squash = Vector3(1.22, 0.78, 0.86)
+			_avoid_side = 1.0 if wn.dot(right_v) >= 0.0 else -1.0
+		var leftover := col.get_remainder()
+		leftover.y = 0.0
+		var slide_vec := leftover - wn * leftover.dot(wn)
+		rem = slide_vec * (0.35 if is_block else 0.72)
+
+	var actual_disp := Vector3(global_position.x, 0.0, global_position.z) - prev_xz
+	current_velocity_xz = actual_disp / maxf(delta, 0.0001)
+
+	# Track obstacle-pinned / corner-stuck state & anti-stuck recovery (prevents soft-locks!)
+	var fwd_prog := actual_disp.dot(move_dir)
+	var expected_prog := spd * delta
+	if hit_solid_obstacle and fwd_prog < expected_prog * 0.38:
+		_stuck_timer += delta
+	elif _avoid_timer > 0.0 and fwd_prog < expected_prog * 0.45:
+		_stuck_timer += delta * 0.75
+	elif _avoid_timer <= 0.0 and fwd_prog >= expected_prog * 0.65 and not hit_solid_obstacle:
+		_stuck_timer = maxf(0.0, _stuck_timer - delta * 1.2)
+
+	if _stuck_timer >= 0.90 and _avoid_timer <= 0.0:
+		_avoid_timer = 0.75
+	if _stuck_timer >= 1.80:
+		# Failsafe anti-stuck recovery: hop cleanly onto open road ahead of obstacle
+		stuck_recovery_count += 1
+		current_wp_idx = (current_wp_idx + 1) % n_wps
+		var rec_pt := waypoints[current_wp_idx]
+		global_position = rec_pt + Vector3.UP * 0.45
+		_knockback_vel = Vector3.ZERO
+		_spin_timer = 0.0
+		_slow_timer = 0.0
+		_stuck_timer = 0.0
+		_avoid_timer = 0.0
+		_bounce_vel_y = 2.2
+		_squash = Vector3(0.86, 1.24, 0.90)
 
 	# Grounded suspension & gravity: sample actual road surface directly under the AI car
 	# so it hugs slopes, lava bridges, bumps, and boost pads without ever launching into the air!

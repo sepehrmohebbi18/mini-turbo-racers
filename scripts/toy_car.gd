@@ -116,6 +116,9 @@ var _road_pts: Array[Vector3] = []
 var _shortcut_paths: Array = []
 var _last_road_idx: int = 0
 var _hyper_emit_cd: float = 0.0
+var _ai_peers: Array = []
+var _peer_refresh_cd: float = 0.0
+var _car_bump_cds: Dictionary = {}
 
 
 func set_road_centerline(pts: Array[Vector3]) -> void:
@@ -781,6 +784,7 @@ func _physics_process(delta: float) -> void:
 			local_ang.y = lerpf(local_ang.y, steer_input * 1.10, delta * 3.0)
 		angular_velocity = global_transform.basis * local_ang
 
+	_resolve_vehicle_collisions(delta)
 	_update_visuals(delta, steer_input)
 	AudioManager.update_vehicle_audio(
 		clampf(current_speed / max_speed, 0.0, 1.4),
@@ -790,11 +794,128 @@ func _physics_process(delta: float) -> void:
 	)
 
 
+func _resolve_vehicle_collisions(delta: float) -> void:
+	if not is_inside_tree():
+		return
+	for k in _car_bump_cds.keys():
+		var left := float(_car_bump_cds[k]) - delta
+		if left <= 0.0:
+			_car_bump_cds.erase(k)
+		else:
+			_car_bump_cds[k] = left
+
+	_peer_refresh_cd -= delta
+	if _peer_refresh_cd <= 0.0 or _ai_peers.is_empty():
+		_peer_refresh_cd = 0.55
+		_ai_peers = get_tree().get_nodes_in_group("ai_car")
+		for p in _ai_peers:
+			if p is PhysicsBody3D and is_instance_valid(p):
+				add_collision_exception_with(p)
+
+	var p_pos := global_position
+	var vel_p := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+	var p_fwd := -global_transform.basis.z
+	p_fwd.y = 0.0
+	p_fwd = p_fwd.normalized() if p_fwd.length_squared() > 0.001 else Vector3.FORWARD
+	var p_right := p_fwd.cross(Vector3.UP).normalized()
+	var m_p := maxf(0.75, mass)
+
+	for node in _ai_peers:
+		if not (node is Node3D) or not is_instance_valid(node):
+			continue
+		var ai := node as Node3D
+		if bool(ai.get("is_eliminated")):
+			continue
+		var diff := ai.global_position - p_pos
+		if absf(diff.y) > 1.35:
+			continue
+		diff.y = 0.0
+		var dist_sq := diff.length_squared()
+		if dist_sq > 9.0:
+			continue
+
+		var dist := sqrt(maxf(dist_sq, 0.0001))
+		var n := diff / dist if dist > 0.01 else p_fwd
+		var ai_fwd := -ai.global_transform.basis.z
+		ai_fwd.y = 0.0
+		ai_fwd = ai_fwd.normalized() if ai_fwd.length_squared() > 0.001 else p_fwd
+		var ai_right := ai_fwd.cross(Vector3.UP).normalized()
+
+		var r_a := sqrt(pow(1.16 * n.dot(p_fwd), 2.0) + pow(0.78 * n.dot(p_right), 2.0))
+		var r_b := sqrt(pow(1.16 * n.dot(ai_fwd), 2.0) + pow(0.78 * n.dot(ai_right), 2.0))
+		var r_sum := r_a + r_b
+		if dist >= r_sum:
+			continue
+
+		# 1. Separate overlap cleanly via physics so bots pushed into obstacles pin against them!
+		var pen := r_sum - dist
+		var blocked_push := false
+		if ai.has_method("push_by_physics"):
+			var col_res: Variant = ai.push_by_physics(n * minf(pen * 0.85, 0.50))
+			blocked_push = (col_res != null)
+		if blocked_push or pen > 0.22:
+			var back := minf(pen * (0.55 if blocked_push else 0.25), 0.35)
+			global_position -= n * back
+
+		var aid := ai.get_instance_id()
+		if _car_bump_cds.has(aid):
+			continue
+
+		var vel_ai := Vector3.ZERO
+		if ai.get("current_velocity_xz") is Vector3:
+			vel_ai = ai.get("current_velocity_xz")
+		var v_rel_n := (vel_p - vel_ai).dot(n)
+		var m_ai := float(ai.call("get_weight")) if ai.has_method("get_weight") else 1.0
+		var push_ratio := clampf(m_p / (m_p + m_ai), 0.34, 0.72)
+		var lat_offset := ai_right.dot(-n)
+		var side_vec := n.cross(Vector3.UP).normalized()
+		var side_sign := 1.0 if lat_offset >= 0.0 else -1.0
+
+		if v_rel_n > 0.45:
+			_car_bump_cds[aid] = 0.16
+			var rear_hit := p_fwd.dot(n) > 0.50 and ai_fwd.dot(n) > 0.25
+			if rear_hit:
+				# Rear-end collision: transfer forward momentum to front car & keep player moving smoothly!
+				var fwd_push := clampf(v_rel_n * (1.25 + 0.65 * push_ratio) + 6.5, 9.0, 24.5)
+				var lat_kick := side_vec * (-side_sign * clampf(absf(lat_offset) * 8.0 + 2.5, 2.0, 6.5))
+				var spin_d := 0.65 if (absf(lat_offset) > 0.38 and v_rel_n > 4.5) else 0.0
+				if ai.has_method("apply_car_impulse"):
+					ai.apply_car_impulse(n * fwd_push + lat_kick, spin_d, 0.35, Vector3(0.84, 1.18, 1.16))
+				var p_fwd_spd := vel_p.dot(p_fwd)
+				var keep_spd := maxf(p_fwd_spd * (0.86 - 0.10 * (1.0 - push_ratio)), minf(p_fwd_spd, 13.0))
+				linear_velocity.x = lerpf(linear_velocity.x, p_fwd.x * keep_spd, 0.85)
+				linear_velocity.z = lerpf(linear_velocity.z, p_fwd.z * keep_spd, 0.85)
+			else:
+				# Side shove / T-bone: shove opponent strongly aside + spinout on hard angled hit!
+				var shove_mag := clampf(v_rel_n * (1.35 + 0.60 * push_ratio) + 6.5, 9.5, 24.0)
+				var spin_d := clampf(v_rel_n * 0.11 * push_ratio + 0.35, 0.55, 1.15) if (v_rel_n > 2.2 and absf(lat_offset) > 0.20) else 0.0
+				if ai.has_method("apply_car_impulse"):
+					ai.apply_car_impulse(n * shove_mag + ai_fwd * 2.0, spin_d, 0.45, Vector3(1.24, 0.80, 1.06))
+				var recoil_mag := clampf(v_rel_n * (1.0 - push_ratio) * 0.65, 1.0, 5.8) * _armor_resistance
+				apply_central_impulse(-n * recoil_mag)
+			trigger_squash(Vector3(1.14, 0.88, 0.92))
+			AudioManager.play_sfx("collision_thud", randf_range(0.90, 1.10), -3.0)
+		elif v_rel_n < -2.0:
+			# Rival car is closing into player from behind/side -> nudge player forward!
+			_car_bump_cds[aid] = 0.20
+			var hit_mag := clampf(-v_rel_n * (1.0 - push_ratio) * 1.15, 3.0, 11.5) * _armor_resistance
+			apply_central_impulse(-n * hit_mag)
+			if ai.has_method("apply_car_impulse"):
+				ai.apply_car_impulse(n * 3.0, 0.0, 0.25)
+			trigger_squash(Vector3(1.12, 0.88, 1.10))
+			AudioManager.play_sfx("collision_thud", randf_range(0.90, 1.10), -4.0)
+
+
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var hit_wall := false
 	var wall_normal_sum := Vector3.ZERO
 	var wall_hits := 0
 	for i in range(state.get_contact_count()):
+		var col_obj := state.get_contact_collider_object(i)
+		if col_obj is Node:
+			var cn := col_obj as Node
+			if cn.is_in_group("ai_car") or cn.is_in_group("destructible_blocks"):
+				continue
 		var n := state.get_contact_local_normal(i)
 		# Side barrier / vertical wall contact
 		if absf(n.y) < 0.55:

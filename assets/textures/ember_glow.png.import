@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/ember_glow.png-606e9ed164ba72952a59621c70e3cc
 
 [params]
 
-compress/mode=0
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

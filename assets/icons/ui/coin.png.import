@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/coin.png-46b4a099d45e7dc3cc9d83f242bf12b9.cte
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

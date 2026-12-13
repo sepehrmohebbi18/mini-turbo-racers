@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/ground_frost_snow.jpg-7ef73be52f7443a426b435e
 
 [params]
 
-compress/mode=0
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

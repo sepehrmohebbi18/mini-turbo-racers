@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/road_forest.jpg-12008f9f916183d7d43282e863629
 
 [params]
 
-compress/mode=0
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

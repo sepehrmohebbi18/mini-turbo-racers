@@ -421,13 +421,10 @@ func _build_cars_and_capsule_tab() -> void:
 		thumb_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var accent_col := Color.from_string(str(c.get("accent", "#FFD426")), Color(0.45, 0.82, 1.0))
 		thumb_frame.add_theme_stylebox_override("panel", UITheme.make_badge_style(body_col.darkened(0.60), accent_col.lerp(Color(1, 1, 1), 0.25), 8, 2, 2))
-		var thumb := TextureRect.new()
-		thumb.texture = UITheme.get_car_thumb(cid)
+		# Icon rendered live from the car's own 3D model (distinct per car).
+		var thumb := CarIcon.make(c)
 		thumb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		thumb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if not owned:
 			thumb.modulate = Color(0.88, 0.90, 0.96, 0.94)
 		thumb_frame.add_child(thumb)

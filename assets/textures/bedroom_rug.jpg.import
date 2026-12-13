@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/bedroom_rug.jpg-b52de6014569a5b19eb09d04ce33a
 
 [params]
 
-compress/mode=0
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

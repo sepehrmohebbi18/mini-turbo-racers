@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/ground_forest_grass.png-fceff71a52a1f07fe8e5a
 
 [params]
 
-compress/mode=0
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

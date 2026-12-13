@@ -2,6 +2,7 @@ extends Node3D
 
 const PBR := preload("res://scripts/pbr_material_factory.gd")
 const KitchenPop := preload("res://scripts/kitchen_prop_populator.gd")
+const TrackDetailPass := preload("res://scripts/track_detail_pass.gd")
 
 const SCENE_CHECKPOINT := preload("res://scenes/obstacles/checkpoint.tscn")
 const SCENE_BOOST_PAD := preload("res://scenes/obstacles/boost_pad.tscn")
@@ -606,7 +607,10 @@ func _build_track_from_data() -> void:
 		_:
 			_build_themed_backdrop()
 
-	# Attach lightweight animated world-life details for all 7 tracks
+	# Phase-2 per-track detail props (visual only, no collision)
+	TrackDetailPass.apply(track_holder, _track_id, _road_path_pts)
+
+	# Attach lightweight animated world-life details for all tracks
 	var ambient_life := TrackAmbientLife.new()
 	ambient_life.name = "TrackAmbientLife"
 	track_holder.add_child(ambient_life)

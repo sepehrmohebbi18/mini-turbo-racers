@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>$GODOT_PROJECT_NAME</title>
+$GODOT_HEAD_INCLUDE
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#12082e; font-family:'Segoe UI',system-ui,sans-serif; }
+  #canvas { display:block; width:100%; height:100%; }
+  #canvas:focus { outline:none; }
+  #loading {
+    position:fixed; inset:0; z-index:10; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:18px; color:#fff;
+    background:
+      radial-gradient(ellipse 80% 50% at 50% 110%, rgba(255,60,120,.45), transparent 60%),
+      radial-gradient(ellipse 60% 40% at 80% -10%, rgba(40,180,255,.35), transparent 60%),
+      linear-gradient(180deg,#1b0b45 0%,#12082e 55%,#0a0520 100%);
+    transition:opacity .6s ease;
+  }
+  #loading.done { opacity:0; pointer-events:none; }
+  .stars { position:absolute; inset:0; overflow:hidden; }
+  .stars i { position:absolute; width:3px; height:3px; border-radius:50%; background:#fff; opacity:.7; animation:twinkle 1.6s ease-in-out infinite alternate; }
+  @keyframes twinkle { from{opacity:.15; transform:scale(.7)} to{opacity:.9; transform:scale(1.25)} }
+  h1 {
+    font-size:clamp(34px,8vw,72px); font-weight:900; font-style:italic; letter-spacing:1px;
+    text-transform:uppercase; text-align:center; line-height:1.02;
+    background:linear-gradient(180deg,#ffe64d 15%,#ff9a1f 55%,#ff3c78 100%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 4px 0 rgba(0,0,0,.45)) drop-shadow(0 0 22px rgba(255,120,40,.35));
+  }
+  .tagline { font-size:clamp(13px,2.6vw,18px); font-weight:700; letter-spacing:4px; text-transform:uppercase; color:#9fd8ff; }
+  .road { position:relative; width:min(560px,86vw); height:64px; margin-top:8px; }
+  .road::before {
+    content:''; position:absolute; left:0; right:0; bottom:14px; height:10px; border-radius:6px;
+    background:repeating-linear-gradient(90deg,#fff 0 34px,transparent 34px 58px);
+    opacity:.85; animation:dash .5s linear infinite;
+  }
+  @keyframes dash { from{background-position:0 0} to{background-position:-58px 0} }
+  #car {
+    position:absolute; bottom:20px; left:0; font-size:44px; line-height:1;
+    transform:translateX(-50%) scaleX(-1); filter:drop-shadow(0 6px 8px rgba(0,0,0,.5));
+    transition:left .25s ease-out; animation:bob .45s ease-in-out infinite alternate;
+  }
+  @keyframes bob { from{margin-bottom:0} to{margin-bottom:4px} }
+  .barwrap { width:min(560px,86vw); height:22px; border-radius:999px; background:rgba(255,255,255,.14);
+    border:2px solid rgba(255,255,255,.35); overflow:hidden; box-shadow:inset 0 2px 6px rgba(0,0,0,.5); }
+  #bar { height:100%; width:0%; border-radius:999px;
+    background:repeating-linear-gradient(45deg,#ffd21f 0 16px,#ff9a1f 16px 32px);
+    transition:width .25s ease-out; }
+  #pct { font-size:clamp(20px,4vw,30px); font-weight:900; color:#ffe64d; text-shadow:0 2px 0 rgba(0,0,0,.5); }
+  #tip { font-size:clamp(13px,2.6vw,17px); color:#d8ccff; min-height:1.4em; text-align:center; padding:0 16px; }
+  #status { font-size:13px; color:#8f86c9; letter-spacing:2px; text-transform:uppercase; }
+</style>
+</head>
+<body>
+<canvas id="canvas">Your browser does not support the canvas tag.</canvas>
+<div id="loading">
+  <div class="stars" id="stars"></div>
+  <div class="tagline">Get ready to race</div>
+  <h1>Mini Turbo<br>Racers</h1>
+  <div class="road"><div id="car">🏎️</div></div>
+  <div class="barwrap"><div id="bar"></div></div>
+  <div id="pct">0%</div>
+  <div id="tip"></div>
+  <div id="status">Loading…</div>
+</div>
+<script src="$GODOT_URL"></script>
+<script>
+(function () {
+  var tips = [
+    'Tip: drift through corners to charge your boost!',
+    'Tip: grab coins to unlock new cars in the garage.',
+    'Tip: every track has its own music — turn the sound on!',
+    'Tip: heavy Brawler cars shrug off bumps.',
+    'Tip: Trickster cars bounce and flip for style points.',
+    'Tip: Off-Roaders grip best on rough ground.',
+    'Tip: watch for shortcuts near the start gantry.'
+  ];
+  var tipEl = document.getElementById('tip');
+  var ti = Math.floor(Math.random() * tips.length);
+  tipEl.textContent = tips[ti];
+  setInterval(function () { ti = (ti + 1) % tips.length; tipEl.textContent = tips[ti]; }, 4000);
+
+  var stars = document.getElementById('stars');
+  for (var i = 0; i < 70; i++) {
+    var s = document.createElement('i');
+    s.style.left = Math.random() * 100 + '%';
+    s.style.top = Math.random() * 70 + '%';
+    s.style.animationDelay = (Math.random() * 1.6) + 's';
+    stars.appendChild(s);
+  }
+
+  var bar = document.getElementById('bar');
+  var pct = document.getElementById('pct');
+  var car = document.getElementById('car');
+  var status = document.getElementById('status');
+  var loading = document.getElementById('loading');
+  var shown = 0;
+
+  function setProgress(current, total) {
+    var p = total > 0 ? Math.min(100, Math.round(current / total * 100)) : shown;
+    if (p < shown) p = shown;
+    shown = p;
+    bar.style.width = p + '%';
+    pct.textContent = p + '%';
+    car.style.left = p + '%';
+    status.textContent = p < 100 ? 'Loading…' : 'Starting engine…';
+  }
+
+  var engine = new Engine($GODOT_CONFIG);
+  engine.startGame({
+    canvas: document.getElementById('canvas'),
+    onProgress: setProgress
+  }).then(function () {
+    setProgress(1, 1);
+    setTimeout(function () {
+      loading.classList.add('done');
+      setTimeout(function () { loading.remove(); }, 700);
+    }, 350);
+  }).catch(function (err) {
+    status.textContent = 'Something went wrong — please reload the page.';
+    console.error(err);
+  });
+})();
+</script>
+</body>
+</html>

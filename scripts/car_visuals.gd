@@ -2,6 +2,7 @@ class_name CarVisuals
 extends RefCounted
 
 const PBR := preload("res://scripts/pbr_material_factory.gd")
+const CarModels := preload("res://scripts/car_models.gd")
 
 const ARCHETYPE_BODY_SCENES := {
 	"Speedster": "res://assets/models/car_speedster.glb",
@@ -37,39 +38,57 @@ static func apply_car_appearance(
 		return
 
 	var arch := str(car_data.get("archetype", "Speedster"))
-	var target_body_path: String = str(ARCHETYPE_BODY_SCENES.get(arch, ARCHETYPE_BODY_SCENES["Speedster"]))
+	var car_id := str(car_data.get("id", ""))
+	var build_key := car_id + "|" + paint_override
+	var mats := CarModels.make_materials(car_data, paint_override)
 
-	# Swap body mesh to match archetype if needed
-	var current_arch := str(car_body_root.get_meta("applied_arch", ""))
-	if current_arch != arch:
-		var packed := _get_packed(target_body_path)
-		if packed:
+	# Build the approved per-car procedural model (30 distinct silhouettes).
+	# Falls back to the archetype GLB only if the builder returns nothing.
+	if str(car_body_root.get_meta("applied_car", "")) != build_key:
+		var built: Dictionary = CarModels.build(car_data, mats)
+		var root_node := built.get("root") as Node3D
+		if root_node != null:
 			for c in car_body_root.get_children():
-				if c.name != "CosmeticTopper" and c.name != "CosmeticTrail":
+				if c.name != "CosmeticTopper" and c.name != "CosmeticTrail" and c.name != "ContactAO":
+					car_body_root.remove_child(c)
 					c.queue_free()
-			var inst := packed.instantiate() as Node3D
-			if inst:
-				inst.name = "ArchetypeBody"
-				car_body_root.add_child(inst)
-			car_body_root.set_meta("applied_arch", arch)
-
-	# Swap wheel meshes to sport vs off-road if needed
-	var want_offroad := (arch == "Off-Roader" or arch == "Brawler")
-	var wheel_path := WHEEL_OFFROAD_SCENE if want_offroad else WHEEL_SPORT_SCENE
-	var wheel_packed := _get_packed(wheel_path)
-	if wheel_packed:
-		for w in wheel_nodes:
-			if w is Node3D:
-				var cur_w := str(w.get_meta("wheel_kind", ""))
-				var want_w := "offroad" if want_offroad else "sport"
-				if cur_w != want_w:
-					for c in w.get_children():
+			car_body_root.add_child(root_node)
+			car_body_root.set_meta("applied_car", build_key)
+			car_body_root.set_meta("wheel_style", str(built.get("wheel_style", "sport")))
+			car_body_root.set_meta("wheel_scale", float(built.get("wheel_scale", 1.0)))
+		else:
+			var target_body_path: String = str(ARCHETYPE_BODY_SCENES.get(arch, ARCHETYPE_BODY_SCENES["Speedster"]))
+			var packed := _get_packed(target_body_path)
+			if packed:
+				for c in car_body_root.get_children():
+					if c.name != "CosmeticTopper" and c.name != "CosmeticTrail" and c.name != "ContactAO":
 						c.queue_free()
-					var w_inst := wheel_packed.instantiate() as Node3D
-					if w_inst:
-						w_inst.name = "WheelMesh"
-						w.add_child(w_inst)
-					w.set_meta("wheel_kind", want_w)
+				var inst := packed.instantiate() as Node3D
+				if inst:
+					inst.name = "ArchetypeBody"
+					car_body_root.add_child(inst)
+				car_body_root.set_meta("applied_car", build_key)
+				car_body_root.set_meta("wheel_style", "offroad" if (arch == "Off-Roader" or arch == "Brawler") else "sport")
+				car_body_root.set_meta("wheel_scale", 1.0)
+
+	# Procedural wheels per design; tracked/disc cars hide the wheel meshes
+	# (physics wheel nodes stay untouched).
+	var wheel_style := str(car_body_root.get_meta("wheel_style", "sport"))
+	var wheel_scale := float(car_body_root.get_meta("wheel_scale", 1.0))
+	for w in wheel_nodes:
+		if w is Node3D:
+			w.visible = wheel_style != "hidden"
+			if str(w.get_meta("wheel_kind", "")) != build_key:
+				for c in w.get_children():
+					w.remove_child(c)
+					c.queue_free()
+				if wheel_style != "hidden":
+					var w_inst := CarModels.build_wheel(wheel_style, mats)
+					w_inst.scale = Vector3.ONE * wheel_scale
+					# Keep the tire contact patch on the ground when scaled.
+					w_inst.position.y = 0.4 * (wheel_scale - 1.0)
+					w.add_child(w_inst)
+				w.set_meta("wheel_kind", build_key)
 
 	# Determine colors
 	var body_hex := str(car_data.get("body", "#F0242E"))
@@ -178,8 +197,12 @@ static func apply_car_appearance(
 	mat_brake.clearcoat_enabled = true
 	mat_brake.clearcoat = 0.50
 
-	# Apply materials to body meshes by semantic prefix
-	for child in _all_mesh_children(car_body_root):
+	# Apply materials to body meshes by semantic prefix (legacy GLB fallback only;
+	# procedural models already carry their final materials)
+	var _legacy: Array[MeshInstance3D] = []
+	if car_body_root.get_node_or_null("ProceduralBody") == null:
+		_legacy = _all_mesh_children(car_body_root)
+	for child in _legacy:
 		var n := child.name
 		if n.begins_with("Chassis") or n.begins_with("Roof") or n.begins_with("Fender") or (n.begins_with("Hood") and not n.begins_with("HoodStripe")):
 			child.set_surface_override_material(0, mat_body)
@@ -196,8 +219,8 @@ static func apply_car_appearance(
 		elif n.begins_with("Taillight"):
 			child.set_surface_override_material(0, mat_taillight)
 
-	# Apply materials to wheels
-	for w in wheel_nodes:
+	# Apply materials to wheels (legacy GLB wheels only)
+	for w in (wheel_nodes if car_body_root.get_node_or_null("ProceduralBody") == null else []):
 		if w is Node3D:
 			for m in _all_mesh_children(w):
 				if m.name.begins_with("Rim"):

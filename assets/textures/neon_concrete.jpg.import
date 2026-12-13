@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/neon_concrete.jpg-4384b0d1d0beb28c6d9277e9468
 
 [params]
 
-compress/mode=0
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

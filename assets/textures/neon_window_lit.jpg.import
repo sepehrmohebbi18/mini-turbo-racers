@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/neon_window_lit.jpg-5087531cbd933cb8c09cd9eb2
 
 [params]
 
-compress/mode=0
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/cliff_mountain_rock.png-6e431d131e67b9044b823
 
 [params]
 
-compress/mode=0
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

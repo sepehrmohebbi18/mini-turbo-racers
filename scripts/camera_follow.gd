@@ -9,11 +9,21 @@ extends Camera3D
 @export var base_fov: float = 65.0
 @export var boost_fov: float = 78.0
 
+const RAY_SIDE_OFFSETS := [0.0, -0.55, 0.55]
+
 var _target: Node3D
 var _smoothed_forward: Vector3 = Vector3.FORWARD
 var _boost_kick: float = 0.0
 var looking_back: bool = false
 var _was_looking_back: bool = false
+var _ray_query: PhysicsRayQueryParameters3D = null
+var _exclude_rids: Array[RID] = []
+var _ai_nodes: Array = []
+var _ai_refresh_cd: float = 0.0
+
+
+static func _exp_alpha(rate: float, delta: float) -> float:
+	return 1.0 - exp(-rate * delta)
 
 
 func trigger_boost_kick(strength: float = 1.0) -> void:
@@ -43,17 +53,33 @@ func snap_to_target() -> void:
 	look_at(_target.global_position + _smoothed_forward * look_ahead + Vector3.UP * 0.95, Vector3.UP)
 
 
+func _refresh_cached_cars() -> void:
+	_ai_nodes = get_tree().get_nodes_in_group("ai_car")
+	_exclude_rids.clear()
+	if _target is CollisionObject3D:
+		_exclude_rids.append((_target as CollisionObject3D).get_rid())
+	for ai_node in _ai_nodes:
+		if ai_node is CollisionObject3D and is_instance_valid(ai_node):
+			_exclude_rids.append((ai_node as CollisionObject3D).get_rid())
+	if _ray_query != null:
+		_ray_query.exclude = _exclude_rids
+
+
 func _physics_process(delta: float) -> void:
 	if _target == null:
 		return
 
 	_boost_kick = maxf(0.0, _boost_kick - delta * 2.4)
+	_ai_refresh_cd -= delta
+	if _ai_refresh_cd <= 0.0 or _ai_nodes.is_empty():
+		_ai_refresh_cd = 1.0
+		_refresh_cached_cars()
 
 	var car_fwd := -_target.global_transform.basis.z
 	var flat_fwd := Vector3(car_fwd.x, 0.0, car_fwd.z)
 	if flat_fwd.length_squared() > 0.01:
 		flat_fwd = flat_fwd.normalized()
-		_smoothed_forward = _smoothed_forward.slerp(flat_fwd, clampf(delta * rotation_smooth, 0.0, 1.0)).normalized()
+		_smoothed_forward = _smoothed_forward.slerp(flat_fwd, _exp_alpha(rotation_smooth, delta)).normalized()
 
 	var view_dir := -_smoothed_forward if looking_back else _smoothed_forward
 	var pivot := _target.global_position + Vector3.UP * 1.25
@@ -63,21 +89,19 @@ func _physics_process(delta: float) -> void:
 	# Occlusion prevention: pull camera inside barriers/walls/cliffs so nothing blocks the player car or road
 	var space := get_world_3d().direct_space_state
 	if space:
-		var exclude_rids: Array[RID] = []
-		if _target is CollisionObject3D:
-			exclude_rids.append((_target as CollisionObject3D).get_rid())
-		for ai_node in get_tree().get_nodes_in_group("ai_car"):
-			if ai_node is CollisionObject3D:
-				exclude_rids.append((ai_node as CollisionObject3D).get_rid())
+		if _ray_query == null:
+			_ray_query = PhysicsRayQueryParameters3D.new()
+			_ray_query.collision_mask = 3
+			_ray_query.collide_with_areas = false
+			_ray_query.collide_with_bodies = true
+			_ray_query.exclude = _exclude_rids
+		_ray_query.from = pivot
 		var cam_right := _smoothed_forward.cross(Vector3.UP).normalized()
 		var best_t := 1.0
-		for side_off: float in [0.0, -0.55, 0.55]:
+		for side_off: float in RAY_SIDE_OFFSETS:
 			var test_to: Vector3 = desired_pos + cam_right * side_off
-			var q := PhysicsRayQueryParameters3D.create(pivot, test_to, 3)
-			q.exclude = exclude_rids
-			q.collide_with_areas = false
-			q.collide_with_bodies = true
-			var hit := space.intersect_ray(q)
+			_ray_query.to = test_to
+			var hit := space.intersect_ray(_ray_query)
 			if not hit.is_empty():
 				var hit_pos: Vector3 = hit["position"]
 				var full_dist := pivot.distance_to(test_to)
@@ -91,23 +115,22 @@ func _physics_process(delta: float) -> void:
 			desired_pos.y = maxf(desired_pos.y, _target.global_position.y + 2.45)
 
 	# Opponent car separation & sightline clearance: prevent rivals from filling/blocking the view or clipping the camera
-	var ai_nodes := get_tree().get_nodes_in_group("ai_car")
-	desired_pos = _apply_opponent_clearance(desired_pos, pivot, ai_nodes)
+	desired_pos = _apply_opponent_clearance(desired_pos, pivot, _ai_nodes)
 
 	desired_pos.y = maxf(desired_pos.y, _target.global_position.y + 2.15)
 	var toggled_flip := (looking_back != _was_looking_back)
 	_was_looking_back = looking_back
-	var pos_alpha := 1.0 if toggled_flip else clampf(delta * position_smooth, 0.0, 1.0)
+	var pos_alpha := 1.0 if toggled_flip else _exp_alpha(position_smooth, delta)
 	var next_pos := global_position.lerp(desired_pos, pos_alpha)
 
 	# Hard post-lerp minimum separation so fast-moving rivals can never clip into the camera lens
-	next_pos = _enforce_hard_opponent_bubble(next_pos, ai_nodes)
+	next_pos = _enforce_hard_opponent_bubble(next_pos, _ai_nodes)
 	next_pos.y = maxf(next_pos.y, _target.global_position.y + 2.05)
 	global_position = next_pos
 
 	var look_pt := _target.global_position + view_dir * look_ahead + Vector3.UP * 0.95
 	var desired_basis := global_transform.looking_at(look_pt, Vector3.UP).basis
-	var rot_alpha := 1.0 if toggled_flip else clampf(delta * 11.0, 0.0, 1.0)
+	var rot_alpha := 1.0 if toggled_flip else _exp_alpha(11.0, delta)
 	global_transform.basis = global_transform.basis.slerp(desired_basis, rot_alpha).orthonormalized()
 
 	var target_fov := base_fov + _boost_kick * 5.8
@@ -116,7 +139,7 @@ func _physics_process(delta: float) -> void:
 	elif _target.get("current_speed") != null:
 		var spd := float(_target.get("current_speed"))
 		target_fov = lerpf(base_fov, base_fov + 5.5, clampf(spd / 32.0, 0.0, 1.0)) + _boost_kick * 5.0
-	fov = lerpf(fov, target_fov, clampf(delta * 7.5, 0.0, 1.0))
+	fov = lerpf(fov, target_fov, _exp_alpha(7.5, delta))
 
 
 func _apply_opponent_clearance(cam_pos: Vector3, player_pivot: Vector3, ai_nodes: Array) -> Vector3:

@@ -11,38 +11,53 @@ var _root: Node3D
 var _m: Dictionary = {}
 var _n: int = 0
 
+static var _shared_mats: Dictionary = {}
+static var _mat_set_cache: Dictionary = {}
+static var _mesh_cache: Dictionary = {}
+
+
+static func _init_shared_mats() -> void:
+	if not _shared_mats.is_empty():
+		return
+	_shared_mats["glass"] = _glass()
+	_shared_mats["trim"] = _mat(Color(0.09, 0.10, 0.13), 0.42, 0.18)
+	_shared_mats["black"] = _mat(Color(0.05, 0.05, 0.07), 0.55, 0.05)
+	_shared_mats["tire"] = _mat(Color(0.075, 0.08, 0.09), 0.8, 0.0)
+	_shared_mats["chrome"] = _mat(Color(0.90, 0.93, 0.98), 0.08, 0.94)
+	_shared_mats["white"] = _paint(Color(0.96, 0.96, 0.98), 0.15)
+	_shared_mats["cream"] = _paint(Color(0.98, 0.94, 0.85), 0.1)
+	_shared_mats["wood"] = _mat(Color(0.55, 0.36, 0.18), 0.8, 0.0)
+	_shared_mats["brown"] = _mat(Color(0.36, 0.24, 0.14), 0.85, 0.0)
+	_shared_mats["head"] = _glow(Color(1.0, 0.95, 0.82), 2.1)
+	_shared_mats["tail"] = _glow(Color(1.0, 0.08, 0.06), 1.85)
+	_shared_mats["glow_green"] = _glow(Color(0.1, 1.0, 0.45), 2.6)
+	_shared_mats["glow_cyan"] = _glow(Color(0.2, 0.95, 1.0), 2.6)
+	_shared_mats["gold"] = _mat(Color(1.0, 0.8, 0.14), 0.16, 0.78)
+
 
 static func make_materials(car_data: Dictionary, paint_override: String = "default") -> Dictionary:
+	_init_shared_mats()
 	var body_hex := str(car_data.get("body", "#F0242E"))
 	if paint_override != "default" and paint_override != "":
 		for p in GameState.cosmetics_catalog.get("paints", []):
 			if str(p["id"]) == paint_override and str(p.get("color", "")) != "":
 				body_hex = str(p["color"])
 				break
+	var cache_key := "%s|%s|%s|%s" % [body_hex, str(car_data.get("accent", "#FFC714")), str(car_data.get("wheel", "#FFE040")), paint_override]
+	if _mat_set_cache.has(cache_key):
+		return _mat_set_cache[cache_key] as Dictionary
+
 	var body_col := Color.from_string(body_hex, Color(0.94, 0.14, 0.18))
 	var accent_col := Color.from_string(str(car_data.get("accent", "#FFC714")), Color(1.0, 0.78, 0.08))
 	var wheel_col := Color.from_string(str(car_data.get("wheel", "#FFE040")), Color(1.0, 0.85, 0.2))
 
-	var m: Dictionary = {}
-	m["body"] = _paint(body_col, 0.32)
+	var m: Dictionary = _shared_mats.duplicate()
+	m["body"] = _paint(body_col, 0.65 if paint_override == "gold_trophy" else 0.32)
 	m["accent"] = _paint(accent_col, 0.24)
 	m["wheel"] = _paint(wheel_col, 0.5)
-	m["glass"] = _glass()
-	m["trim"] = _mat(Color(0.09, 0.10, 0.13), 0.42, 0.18)
-	m["black"] = _mat(Color(0.05, 0.05, 0.07), 0.55, 0.05)
-	m["tire"] = _mat(Color(0.075, 0.08, 0.09), 0.8, 0.0)
-	m["chrome"] = _mat(Color(0.90, 0.93, 0.98), 0.08, 0.94)
-	m["white"] = _paint(Color(0.96, 0.96, 0.98), 0.15)
-	m["cream"] = _paint(Color(0.98, 0.94, 0.85), 0.1)
-	m["wood"] = _mat(Color(0.55, 0.36, 0.18), 0.8, 0.0)
-	m["brown"] = _mat(Color(0.36, 0.24, 0.14), 0.85, 0.0)
-	m["head"] = _glow(Color(1.0, 0.95, 0.82), 2.1)
-	m["tail"] = _glow(Color(1.0, 0.08, 0.06), 1.85)
 	m["glow_accent"] = _glow(accent_col, 2.4)
 	m["glow_wheel"] = _glow(wheel_col, 2.4)
-	m["glow_green"] = _glow(Color(0.1, 1.0, 0.45), 2.6)
-	m["glow_cyan"] = _glow(Color(0.2, 0.95, 1.0), 2.6)
-	m["gold"] = _mat(Color(1.0, 0.8, 0.14), 0.16, 0.78)
+	_mat_set_cache[cache_key] = m
 	return m
 
 
@@ -182,59 +197,87 @@ func _add(mesh: Mesh, name: String, pos: Vector3, mat_key: String, rot: Vector3,
 	mi.scale = scl
 	if _m.has(mat_key):
 		mi.material_override = _m[mat_key]
+	if mat_key in ["head", "tail", "glow_accent", "glow_wheel", "glow_green", "glow_cyan", "glass", "chrome", "trim"] or name.begins_with("TireTread") or name.begins_with("AccentSpoke") or name.begins_with("Stripe") or name.begins_with("Rim"):
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_root.add_child(mi)
 	return mi
 
 
 func box(name: String, size: Vector3, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var m := BoxMesh.new()
-	m.size = size
+	var k := "b_%.3f_%.3f_%.3f" % [size.x, size.y, size.z]
+	var m := _mesh_cache.get(k) as BoxMesh
+	if m == null:
+		m = BoxMesh.new()
+		m.size = size
+		_mesh_cache[k] = m
 	return _add(m, name, pos, mat_key, rot, Vector3.ONE)
 
 
 func sph(name: String, r: float, pos: Vector3, mat_key: String, scl: Vector3 = Vector3.ONE, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var m := SphereMesh.new()
-	m.radius = r
-	m.height = r * 2.0
-	m.radial_segments = 24
-	m.rings = 16
+	var k := "s_%.3f" % r
+	var m := _mesh_cache.get(k) as SphereMesh
+	if m == null:
+		m = SphereMesh.new()
+		m.radius = r
+		m.height = r * 2.0
+		m.radial_segments = 16
+		m.rings = 10
+		_mesh_cache[k] = m
 	return _add(m, name, pos, mat_key, rot, scl)
 
 
-func cyl(name: String, rt: float, rb: float, h: float, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO, sides: int = 24) -> MeshInstance3D:
-	var m := CylinderMesh.new()
-	m.top_radius = rt
-	m.bottom_radius = rb
-	m.height = h
-	m.radial_segments = sides
+func cyl(name: String, rt: float, rb: float, h: float, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO, sides: int = 16) -> MeshInstance3D:
+	var eff_sides := mini(sides, 16)
+	var k := "c_%.3f_%.3f_%.3f_%d" % [rt, rb, h, eff_sides]
+	var m := _mesh_cache.get(k) as CylinderMesh
+	if m == null:
+		m = CylinderMesh.new()
+		m.top_radius = rt
+		m.bottom_radius = rb
+		m.height = h
+		m.radial_segments = eff_sides
+		_mesh_cache[k] = m
 	return _add(m, name, pos, mat_key, rot, Vector3.ONE)
 
 
 func cone(name: String, r: float, h: float, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	return cyl(name, 0.001, r, h, pos, mat_key, rot)
+	return cyl(name, 0.001, r, h, pos, mat_key, rot, 14)
 
 
 func prism(name: String, size: Vector3, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var m := PrismMesh.new()
-	m.size = size
-	m.left_to_right = 0.5
+	var k := "p_%.3f_%.3f_%.3f" % [size.x, size.y, size.z]
+	var m := _mesh_cache.get(k) as PrismMesh
+	if m == null:
+		m = PrismMesh.new()
+		m.size = size
+		m.left_to_right = 0.5
+		_mesh_cache[k] = m
 	return _add(m, name, pos, mat_key, rot, Vector3.ONE)
 
 
 func torus(name: String, inner: float, outer: float, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var m := TorusMesh.new()
-	m.inner_radius = inner
-	m.outer_radius = outer
-	m.rings = 28
-	m.ring_segments = 12
+	var k := "t_%.3f_%.3f" % [inner, outer]
+	var m := _mesh_cache.get(k) as TorusMesh
+	if m == null:
+		m = TorusMesh.new()
+		m.inner_radius = inner
+		m.outer_radius = outer
+		m.rings = 20
+		m.ring_segments = 10
+		_mesh_cache[k] = m
 	return _add(m, name, pos, mat_key, rot, Vector3.ONE)
 
 
 func capsule(name: String, r: float, h: float, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO, scl: Vector3 = Vector3.ONE) -> MeshInstance3D:
-	var m := CapsuleMesh.new()
-	m.radius = r
-	m.height = h
-	m.radial_segments = 20
+	var k := "k_%.3f_%.3f" % [r, h]
+	var m := _mesh_cache.get(k) as CapsuleMesh
+	if m == null:
+		m = CapsuleMesh.new()
+		m.radius = r
+		m.height = h
+		m.radial_segments = 14
+		m.rings = 6
+		_mesh_cache[k] = m
 	return _add(m, name, pos, mat_key, rot, scl)
 
 

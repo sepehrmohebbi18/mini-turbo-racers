@@ -47,6 +47,15 @@ var _toast_timer: float = 0.0
 var _drift_fill_style: StyleBoxFlat
 var _hyper_fill_style: StyleBoxFlat
 var _speed_lines: Control = null
+var _last_pos: int = -1
+var _last_total: int = -1
+var _last_kmh: int = -1
+var _last_speed_state: int = -1
+var _last_cd_sec: int = -1
+var _last_hyper_state: int = -1
+var _last_drift_tier: int = -1
+var _last_drift_active: int = -1
+var _last_offtrack_msg: String = "__init__"
 
 
 class SpeedLinesOverlay extends Control:
@@ -276,9 +285,15 @@ func _process(delta: float) -> void:
 		_speed_lines.call("set_boost_active", boosting, delta)
 
 
+const PLACE_SUFFIXES: Array[String] = ["ST", "ND", "RD", "TH"]
+
+
 func update_position(place: int, total: int) -> void:
-	var suffixes: Array[String] = ["ST", "ND", "RD", "TH"]
-	var suf: String = suffixes[clampi(place - 1, 0, 3)]
+	if place == _last_pos and total == _last_total:
+		return
+	_last_pos = place
+	_last_total = total
+	var suf: String = PLACE_SUFFIXES[clampi(place - 1, 0, 3)]
 	pos_label.text = "%d%s/%d" % [place, suf, total]
 
 
@@ -307,6 +322,10 @@ func update_powerup(short_name: String, powerup_id: String = "") -> void:
 
 
 func update_offtrack_guide(show_guide: bool, msg: String) -> void:
+	var key := ("1:" + msg) if show_guide else "0:"
+	if key == _last_offtrack_msg:
+		return
+	_last_offtrack_msg = key
 	offtrack_panel.visible = show_guide
 	if show_guide:
 		offtrack_label.text = msg
@@ -315,32 +334,47 @@ func update_offtrack_guide(show_guide: bool, msg: String) -> void:
 func update_ability_cooldown(cd: float) -> void:
 	if not ability_btn.visible:
 		return
-	ability_btn.disabled = cd > 0.0
-	if cd > 0.0:
-		ability_btn.text = "%ds" % int(ceil(cd))
+	var cd_sec := int(ceil(cd)) if cd > 0.0 else 0
+	if cd_sec == _last_cd_sec:
+		return
+	_last_cd_sec = cd_sec
+	ability_btn.disabled = cd_sec > 0
+	if cd_sec > 0:
+		ability_btn.text = "%ds" % cd_sec
 	else:
 		var ab := GameState.get_active_equipped_ability()
 		ability_btn.text = "HOP" if ab == "super_hop" else "FIX"
 
 
 func update_speed(kmh: int, is_boosting: bool, in_slow_zone: bool) -> void:
-	speed_label.text = "%d KM/H" % kmh
-	if is_boosting:
-		status_label.text = "TURBO BOOST!"
-		status_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.18))
-	elif in_slow_zone:
-		status_label.text = "SLOWED!"
-		status_label.add_theme_color_override("font_color", Color(0.98, 0.45, 0.65))
-	elif GameState.auto_accelerate:
-		status_label.text = "AUTO-GAS ON"
-		status_label.add_theme_color_override("font_color", Color(0.45, 0.95, 0.62))
-	else:
-		status_label.text = "MANUAL GAS"
-		status_label.add_theme_color_override("font_color", Color(0.75, 0.85, 0.98))
+	if kmh != _last_kmh:
+		_last_kmh = kmh
+		speed_label.text = "%d KM/H" % kmh
+	var st := 0 if is_boosting else (1 if in_slow_zone else (2 if GameState.auto_accelerate else 3))
+	if st == _last_speed_state:
+		return
+	_last_speed_state = st
+	match st:
+		0:
+			status_label.text = "TURBO BOOST!"
+			status_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.18))
+		1:
+			status_label.text = "SLOWED!"
+			status_label.add_theme_color_override("font_color", Color(0.98, 0.45, 0.65))
+		2:
+			status_label.text = "AUTO-GAS ON"
+			status_label.add_theme_color_override("font_color", Color(0.45, 0.95, 0.62))
+		_:
+			status_label.text = "MANUAL GAS"
+			status_label.add_theme_color_override("font_color", Color(0.75, 0.85, 0.98))
 
 
 func update_hyper_gauge(ratio: float, is_hyper: bool) -> void:
 	hyper_bar.value = ratio * 100.0
+	var hs := 1 if is_hyper else 0
+	if hs == _last_hyper_state:
+		return
+	_last_hyper_state = hs
 	if is_hyper:
 		hyper_label.text = "%s  •  HYPER!" % _equipped_car_name
 		hyper_label.add_theme_color_override("font_color", Color(0.24, 0.96, 1.0))
@@ -353,7 +387,13 @@ func update_hyper_gauge(ratio: float, is_hyper: bool) -> void:
 
 func update_drift_gauge(is_drifting: bool, ratio: float, tier: int) -> void:
 	drift_bar.value = ratio * 100.0
-	drift_bar.modulate.a = 1.0 if is_drifting else 0.45
+	var da := 1 if is_drifting else 0
+	if da != _last_drift_active:
+		_last_drift_active = da
+		drift_bar.modulate.a = 1.0 if is_drifting else 0.45
+	if tier == _last_drift_tier:
+		return
+	_last_drift_tier = tier
 	if tier >= 2:
 		drift_label.text = "SUPER TURBO!"
 		drift_label.add_theme_color_override("font_color", Color(1.0, 0.64, 0.12))

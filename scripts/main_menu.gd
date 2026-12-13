@@ -35,6 +35,10 @@ var _set_sfx_pct: Label = null
 var _set_steer_btn: Button = null
 var _set_gas_btn: Button = null
 var _set_syncing: bool = false
+var _idle_t: float = 0.0
+var _sway_trees: Array[Dictionary] = []
+var _cloud_mm_near: MultiMeshInstance3D = null
+var _cloud_mm_far: MultiMeshInstance3D = null
 
 
 func _setup_bold_menu_button(btn: Button, icon_path: String, label_text: String, icon_px: int, font_px: int = 21) -> Label:
@@ -340,6 +344,8 @@ func _build_scenic_backdrop() -> void:
 				if tm:
 					tm.material_override = tree_mat_map[mkey]
 			scenic_props.add_child(t_inst)
+			if absf(t_inst.position.z) < 25.0:
+				_sway_trees.append({"node": t_inst, "base_rot": t_inst.rotation, "phase": float(tp[2]), "freq": 1.1 + fmod(float(tp[2]), 0.5)})
 
 	# 4. Sculpted granite rock clusters with moss & flowering bushes along the terrace edge and hills
 	var rock_mat := StandardMaterial3D.new()
@@ -450,13 +456,15 @@ func _build_scenic_backdrop() -> void:
 	var puff_mesh := SphereMesh.new()
 	puff_mesh.radius = 1.0
 	puff_mesh.height = 1.85
-	puff_mesh.radial_segments = 14
-	puff_mesh.rings = 8
+	puff_mesh.radial_segments = 10
+	puff_mesh.rings = 6
 
+	var near_xforms: Array[Transform3D] = []
+	var far_xforms: Array[Transform3D] = []
 	for cc in cloud_clusters:
 		var cpos: Vector3 = cc[0]
 		var csc: float = float(cc[1])
-		var cmat: StandardMaterial3D = cc[2]
+		var is_far: bool = (cc[2] == cloud_far_mat)
 		for puff_d in [
 			[Vector3(0.0, 0.25, 0.0), Vector3(1.65, 0.92, 1.15)],
 			[Vector3(-1.55, -0.15, 0.15), Vector3(1.22, 0.74, 0.95)],
@@ -464,18 +472,75 @@ func _build_scenic_backdrop() -> void:
 			[Vector3(-0.72, 0.50, -0.15), Vector3(1.08, 0.72, 0.90)],
 			[Vector3(0.78, 0.42, 0.10), Vector3(1.02, 0.68, 0.88)],
 		]:
-			var cm := MeshInstance3D.new()
-			cm.mesh = puff_mesh
-			cm.position = cpos + (puff_d[0] as Vector3) * csc
-			cm.scale = (puff_d[1] as Vector3) * csc
-			cm.material_override = cmat
-			cm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			scenic_props.add_child(cm)
+			var xf := Transform3D(Basis.IDENTITY.scaled_local((puff_d[1] as Vector3) * csc), cpos + (puff_d[0] as Vector3) * csc)
+			if is_far:
+				far_xforms.append(xf)
+			else:
+				near_xforms.append(xf)
+
+	_cloud_mm_near = TrackEnvironmentBuilder._add_multimesh(scenic_props, puff_mesh, cloud_near_mat, near_xforms, false)
+	_cloud_mm_far = TrackEnvironmentBuilder._add_multimesh(scenic_props, puff_mesh, cloud_far_mat, far_xforms, false)
+
+	# 6. Warm sunlit pollen/dust motes drifting gently in the showroom vista (1 draw call)
+	var motes := CPUParticles3D.new()
+	motes.name = "ShowroomMotes"
+	motes.position = Vector3(0.0, 2.2, -5.0)
+	motes.amount = 18
+	motes.lifetime = 4.5
+	motes.preprocess = 2.0
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	motes.emission_box_extents = Vector3(8.5, 2.2, 6.5)
+	motes.direction = Vector3(0.3, 0.4, 0.1)
+	motes.spread = 140.0
+	motes.initial_velocity_min = 0.15
+	motes.initial_velocity_max = 0.45
+	motes.gravity = Vector3(0.0, 0.04, 0.0)
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m_grad := Gradient.new()
+	m_grad.set_color(0, Color(1.0, 0.96, 0.78, 0.0))
+	m_grad.add_point(0.35, Color(1.0, 0.96, 0.78, 0.65))
+	m_grad.set_color(1, Color(1.0, 0.92, 0.68, 0.0))
+	motes.color_ramp = m_grad
+	var m_mat := StandardMaterial3D.new()
+	m_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	m_mat.vertex_color_use_as_albedo = true
+	var m_sm := SphereMesh.new()
+	m_sm.radius = 0.045
+	m_sm.height = 0.09
+	m_sm.radial_segments = 6
+	m_sm.rings = 4
+	m_sm.material = m_mat
+	motes.mesh = m_sm
+	scenic_props.add_child(motes)
 
 
 func _process(delta: float) -> void:
+	_idle_t += delta
 	if turntable:
 		turntable.rotate_y(delta * 0.62)
+	if car_body:
+		# Lively toy-engine idle rumble + subtle breathing bounce & wheel micro-steer
+		car_body.position.y = 0.45 + sin(_idle_t * 24.0) * 0.004 + sin(_idle_t * 2.1) * 0.010
+		car_body.rotation.z = sin(_idle_t * 17.5) * 0.006
+		car_body.rotation.x = sin(_idle_t * 2.1) * 0.008
+	if wheels.size() >= 2:
+		var steer_wiggle := sin(_idle_t * 1.15) * 0.12
+		if is_instance_valid(wheels[0]):
+			wheels[0].rotation.y = steer_wiggle
+		if is_instance_valid(wheels[1]):
+			wheels[1].rotation.y = steer_wiggle
+	for st in _sway_trees:
+		var tn := st["node"] as Node3D
+		if tn != null and is_instance_valid(tn):
+			var sw := sin(_idle_t * float(st["freq"]) + float(st["phase"])) * 0.016
+			tn.rotation = (st["base_rot"] as Vector3) + Vector3(sw * 0.5, 0.0, sw)
+	if _cloud_mm_near:
+		_cloud_mm_near.position.x = sin(_idle_t * 0.08) * 3.8
+	if _cloud_mm_far:
+		_cloud_mm_far.position.x = cos(_idle_t * 0.05) * 5.2
 
 
 func _refresh_all() -> void:

@@ -35,6 +35,7 @@ var _preview_car_id: String = "turbo_zip"
 var _feedback_panel: PanelContainer = null
 var _feedback_label: Label = null
 var _feedback_timer: float = 0.0
+var _idle_t: float = 0.0
 
 
 func _ready() -> void:
@@ -132,8 +133,18 @@ func _show_feedback(msg: String, accent: Color = Color(0.32, 0.98, 0.62)) -> voi
 
 
 func _process(delta: float) -> void:
+	_idle_t += delta
 	if preview_turntable:
 		preview_turntable.rotate_y(delta * 0.80)
+	if preview_body:
+		preview_body.position.y = 0.45 + sin(_idle_t * 24.0) * 0.004 + sin(_idle_t * 2.2) * 0.010
+		preview_body.rotation.z = sin(_idle_t * 17.5) * 0.006
+	if preview_wheels.size() >= 2:
+		var sw := sin(_idle_t * 1.25) * 0.11
+		if is_instance_valid(preview_wheels[0]):
+			preview_wheels[0].rotation.y = sw
+		if is_instance_valid(preview_wheels[1]):
+			preview_wheels[1].rotation.y = sw
 	if _feedback_timer > 0.0:
 		_feedback_timer -= delta
 		if _feedback_timer <= 0.0 and _feedback_panel:

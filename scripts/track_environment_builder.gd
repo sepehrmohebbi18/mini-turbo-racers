@@ -58,12 +58,12 @@ static func _add_scenic_horizon_ring(root: Node3D, center: Vector3, theme_id: St
 		if FileAccess.file_exists(abs_path):
 			var src := Image.load_from_file(abs_path)
 			if src != null and not src.is_empty():
-				src.resize(1024, 576, Image.INTERPOLATE_BILINEAR)
+				src.resize(512, 288, Image.INTERPOLATE_BILINEAR)
 				var flipped := src.duplicate() as Image
 				flipped.flip_x()
-				var seam_free := Image.create(2048, 576, false, src.get_format())
-				seam_free.blit_rect(src, Rect2i(0, 0, 1024, 576), Vector2i(0, 0))
-				seam_free.blit_rect(flipped, Rect2i(0, 0, 1024, 576), Vector2i(1024, 0))
+				var seam_free := Image.create(1024, 288, false, src.get_format())
+				seam_free.blit_rect(src, Rect2i(0, 0, 512, 288), Vector2i(0, 0))
+				seam_free.blit_rect(flipped, Rect2i(0, 0, 512, 288), Vector2i(512, 0))
 				seam_free.generate_mipmaps()
 				tex = ImageTexture.create_from_image(seam_free)
 		_tex_cache[mirror_key] = tex
@@ -454,7 +454,7 @@ static func _build_snowcapped_mountain_mesh(rock_mat: Material, snow_mat: Materi
 	return mesh
 
 
-static func _add_multimesh(parent: Node3D, mesh: Mesh, mat: Material, xforms: Array[Transform3D], shadows: bool = false) -> MultiMeshInstance3D:
+static func _add_multimesh(parent: Node3D, mesh: Mesh, mat: Material, xforms: Array[Transform3D], shadows: bool = false, vis_end: float = 0.0) -> MultiMeshInstance3D:
 	if xforms.is_empty():
 		return null
 	var mm := MultiMesh.new()
@@ -468,6 +468,8 @@ static func _add_multimesh(parent: Node3D, mesh: Mesh, mat: Material, xforms: Ar
 	if mat != null:
 		mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if vis_end > 0.0:
+		mmi.visibility_range_end = vis_end
 	parent.add_child(mmi)
 	return mmi
 
@@ -3048,7 +3050,8 @@ static func build_track_shortcuts(track_holder: Node3D, theme_id: String, road_p
 			mi.mesh = box_m
 			mi.transform = Transform3D(seg_basis.scaled_local(Vector3(7.6, 0.60, seg_l + 0.35)), seg_mid)
 			mi.material_override = deck_mat
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = 175.0
 			body.add_child(mi)
 
 			var cs := CollisionShape3D.new()
@@ -3065,6 +3068,7 @@ static func build_track_shortcuts(track_holder: Node3D, theme_id: String, road_p
 				strip.transform = Transform3D(seg_basis.scaled_local(Vector3(0.24, 0.22, seg_l + 0.30)), seg_mid + sc_right * (cside * 3.72) + seg_up * 0.38)
 				strip.material_override = accent_mat
 				strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				strip.visibility_range_end = 175.0
 				body.add_child(strip)
 
 		# Shortcut Entrance Signpost Archway (clear visual cue at speed!)
@@ -3075,12 +3079,15 @@ static func build_track_shortcuts(track_holder: Node3D, theme_id: String, road_p
 			post.mesh = box_m
 			post.transform = Transform3D(arch_basis.scaled_local(Vector3(0.42, 4.6, 0.42)), arch_pos + sc_right * (aside * 3.85) + Vector3.UP * 2.1)
 			post.material_override = curb_mat
+			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			post.visibility_range_end = 175.0
 			root.add_child(post)
 		var crossbar := MeshInstance3D.new()
 		crossbar.mesh = box_m
 		crossbar.transform = Transform3D(arch_basis.scaled_local(Vector3(8.4, 0.48, 0.48)), arch_pos + Vector3.UP * 4.4)
 		crossbar.material_override = accent_mat
 		crossbar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		crossbar.visibility_range_end = 175.0
 		root.add_child(crossbar)
 
 		# Risk-reward payoff: Boost Pad + 3 Gold Coins on the shortcut!

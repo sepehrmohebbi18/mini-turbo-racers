@@ -6,15 +6,32 @@ signal crate_picked(picker: Node)
 
 var _available: bool = true
 var _t: float = 0.0
+var _player: Node3D = null
 
 
 func _ready() -> void:
 	_t = randf() * TAU
 	body_entered.connect(_on_body_entered)
+	_apply_cull(self)
+
+
+func _apply_cull(node: Node) -> void:
+	if node is GeometryInstance3D:
+		var gi := node as GeometryInstance3D
+		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gi.visibility_range_end = 135.0
+	for c in node.get_children():
+		_apply_cull(c)
 
 
 func _process(delta: float) -> void:
 	if not _available:
+		return
+	if _player == null or not is_instance_valid(_player):
+		var players := get_tree().get_nodes_in_group("player_car")
+		if players.size() > 0 and players[0] is Node3D:
+			_player = players[0] as Node3D
+	if _player != null and global_position.distance_squared_to(_player.global_position) > 12100.0:
 		return
 	_t += delta
 	if visual:

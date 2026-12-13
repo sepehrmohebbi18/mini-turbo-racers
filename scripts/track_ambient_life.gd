@@ -36,8 +36,10 @@ func setup(theme_id: String, road_pts: Array[Vector3], follow_target: Node3D) ->
 			_build_beach_life(road_pts)
 		"freezer":
 			_build_freezer_life(road_pts)
+		"kitchen":
+			_build_kitchen_life(road_pts)
 		_:
-			_build_bedroom_life()
+			_build_bedroom_life(road_pts)
 
 
 func _process(delta: float) -> void:
@@ -200,6 +202,8 @@ func _build_neon_life(road_pts: Array[Vector3]) -> void:
 		mast.scale = Vector3(0.22, 7.2, 0.22)
 		mast.position = Vector3(0.0, 3.6, 0.0)
 		mast.material_override = pole_mat
+		mast.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mast.visibility_range_end = 165.0
 		t_root.add_child(mast)
 
 		var housing := MeshInstance3D.new()
@@ -207,6 +211,8 @@ func _build_neon_life(road_pts: Array[Vector3]) -> void:
 		housing.scale = Vector3(0.68, 1.85, 0.58)
 		housing.position = Vector3(-side * 0.55, 6.2, 0.0)
 		housing.material_override = pole_mat
+		housing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		housing.visibility_range_end = 165.0
 		t_root.add_child(housing)
 
 		var r_mat := _make_emissive_mat(Color(1.0, 0.16, 0.18), 2.0)
@@ -219,6 +225,8 @@ func _build_neon_life(road_pts: Array[Vector3]) -> void:
 			bulb.mesh = sph_m
 			bulb.position = Vector3(-side * 0.55, ys[li], 0.32)
 			bulb.material_override = mats[li]
+			bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			bulb.visibility_range_end = 165.0
 			t_root.add_child(bulb)
 		_traffic_lights.append({"r_mat": r_mat, "y_mat": y_mat, "g_mat": g_mat, "phase": float(k) * 0.9})
 
@@ -249,15 +257,16 @@ func _build_neon_life(road_pts: Array[Vector3]) -> void:
 
 
 # ------------------------------------------------------------------------------
-# 2. EMERALD FOREST: Drifting Golden Fireflies
+# 2. EMERALD FOREST: Drifting Golden Fireflies & Fluttering Trail Pennants
 # ------------------------------------------------------------------------------
-func _build_forest_life(_road_pts: Array[Vector3]) -> void:
+func _build_forest_life(road_pts: Array[Vector3]) -> void:
 	_follow_particles = _make_round_ambient_particles(
 		36, 3.8, Vector3(16.0, 3.2, 22.0),
 		Color(0.84, 1.0, 0.34, 0.92), Color(0.32, 0.96, 0.45, 0.0),
 		0.11, Vector3(0.0, 0.12, 0.0), 0.35, 1.15
 	)
 	add_child(_follow_particles)
+	_spawn_waving_pennants(road_pts, 5, 7.2, [Color(0.98, 0.78, 0.16), Color(0.24, 0.88, 0.46), Color(0.95, 0.36, 0.22)])
 
 
 # ------------------------------------------------------------------------------
@@ -317,6 +326,8 @@ func _build_mountain_life(road_pts: Array[Vector3]) -> void:
 		pole.scale = Vector3(0.16, 5.2, 0.16)
 		pole.position = base + Vector3(0.0, 2.6, 0.0)
 		pole.material_override = pole_mat
+		pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pole.visibility_range_end = 165.0
 		add_child(pole)
 
 		var flag_piv := Node3D.new()
@@ -332,6 +343,8 @@ func _build_mountain_life(road_pts: Array[Vector3]) -> void:
 		flag.scale = Vector3(2.0, 0.85, 0.06)
 		flag.position = Vector3(side * 1.0, 0.0, 0.0)
 		flag.material_override = fmat
+		flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flag.visibility_range_end = 165.0
 		flag_piv.add_child(flag)
 		_sway_nodes.append({
 			"node": flag_piv,
@@ -552,15 +565,87 @@ func _build_freezer_life(_road_pts: Array[Vector3]) -> void:
 
 
 # ------------------------------------------------------------------------------
-# 7. GIANT KIDS' BEDROOM: Floating Sunlit Dust Motes
+# 7. GIANT KIDS' BEDROOM & KITCHEN: Floating Sunlit Motes & Fluttering Bunting
 # ------------------------------------------------------------------------------
-func _build_bedroom_life() -> void:
+func _build_bedroom_life(road_pts: Array[Vector3] = []) -> void:
 	_follow_particles = _make_round_ambient_particles(
 		26, 4.2, Vector3(14.0, 4.0, 18.0),
 		Color(1.0, 0.96, 0.78, 0.72), Color(1.0, 0.92, 0.65, 0.0),
 		0.09, Vector3(0.0, 0.08, 0.0), 0.25, 0.85
 	)
 	add_child(_follow_particles)
+	_spawn_waving_pennants(road_pts, 5, 6.8, [Color(0.96, 0.26, 0.28), Color(0.22, 0.62, 0.98), Color(1.0, 0.84, 0.16), Color(0.28, 0.86, 0.42)])
+
+
+func _build_kitchen_life(road_pts: Array[Vector3]) -> void:
+	_follow_particles = _make_round_ambient_particles(
+		24, 4.4, Vector3(15.0, 4.2, 20.0),
+		Color(1.0, 0.97, 0.84, 0.68), Color(1.0, 0.94, 0.72, 0.0),
+		0.085, Vector3(0.0, 0.07, 0.0), 0.20, 0.75
+	)
+	add_child(_follow_particles)
+	_spawn_waving_pennants(road_pts, 6, 7.1, [Color(0.92, 0.24, 0.20), Color(0.98, 0.96, 0.90), Color(0.20, 0.56, 0.88), Color(1.0, 0.80, 0.22)])
+
+
+static var _pennant_box: BoxMesh = null
+
+
+func _spawn_waving_pennants(road_pts: Array[Vector3], count: int, edge_off: float, cols: Array) -> void:
+	var n := road_pts.size()
+	if n < 12 or cols.is_empty():
+		return
+	if _pennant_box == null:
+		_pennant_box = BoxMesh.new()
+	var pole_mat := _make_emissive_mat(Color(0.84, 0.86, 0.90), 0.0)
+	pole_mat.emission_enabled = false
+	pole_mat.roughness = 0.45
+	for k in range(count):
+		var idx := (k * n) / count + 4
+		if idx >= n:
+			continue
+		var p0 := road_pts[idx]
+		var p1 := road_pts[(idx + 1) % n]
+		var seg := Vector3(p1.x - p0.x, 0.0, p1.z - p0.z)
+		if seg.length_squared() < 0.05:
+			continue
+		var fwd := seg.normalized()
+		var right := fwd.cross(Vector3.UP).normalized()
+		var side := 1.0 if (k % 2 == 0) else -1.0
+		var base := p0 + right * (side * edge_off)
+
+		var pole := MeshInstance3D.new()
+		pole.mesh = _pennant_box
+		pole.scale = Vector3(0.13, 4.2, 0.13)
+		pole.position = base + Vector3(0.0, 2.1, 0.0)
+		pole.material_override = pole_mat
+		pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pole.visibility_range_end = 155.0
+		add_child(pole)
+
+		var piv := Node3D.new()
+		piv.position = base + Vector3(0.0, 3.85, 0.0)
+		piv.basis = Basis(right, Vector3.UP, -fwd).orthonormalized()
+		add_child(piv)
+
+		var fmat := StandardMaterial3D.new()
+		fmat.albedo_color = cols[k % cols.size()] as Color
+		fmat.roughness = 0.65
+		var flag := MeshInstance3D.new()
+		flag.mesh = _pennant_box
+		flag.scale = Vector3(1.65, 0.72, 0.05)
+		flag.position = Vector3(side * 0.82, 0.0, 0.0)
+		flag.material_override = fmat
+		flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flag.visibility_range_end = 155.0
+		piv.add_child(flag)
+		_sway_nodes.append({
+			"node": piv,
+			"base_rot": piv.rotation,
+			"amp": 0.28,
+			"freq": 3.4 + float(k % 3) * 0.55,
+			"phase": float(k) * 1.15,
+			"axis": 1,
+		})
 
 
 func _make_emissive_mat(col: Color, energy: float) -> StandardMaterial3D:

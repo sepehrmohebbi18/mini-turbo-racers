@@ -14,6 +14,10 @@ var _t: float = 0.0
 var _anim_lights: Array[Dictionary] = []
 var _sway_props: Array[Dictionary] = []
 
+static var _shared_box: BoxMesh = null
+static var _shared_sph: SphereMesh = null
+static var _shared_mats: Dictionary = {}
+
 
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
@@ -109,23 +113,27 @@ func apply_track_theme(theme_id: String) -> void:
 	var post_x := 18.2 if is_neon else (7.1 if is_volcano else 13.8)
 	var arch_y := 9.6 if is_neon else (8.8 if is_volcano else 9.4)
 	var post_rad_scale := 0.18 if is_neon else (0.50 if is_volcano else 0.32)
+	var vis_end := 0.0 if is_finish_line else 175.0
 	if post_l:
 		post_l.position.x = -post_x
 		post_l.position.y = arch_y * 0.5
 		post_l.scale = Vector3(post_rad_scale, arch_y / 8.0, post_rad_scale)
 		post_l.set_surface_override_material(0, post_mat)
 		post_l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		post_l.visibility_range_end = vis_end
 	if post_r:
 		post_r.position.x = post_x
 		post_r.position.y = arch_y * 0.5
 		post_r.scale = Vector3(post_rad_scale, arch_y / 8.0, post_rad_scale)
 		post_r.set_surface_override_material(0, post_mat)
 		post_r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		post_r.visibility_range_end = vis_end
 	if arch_bar:
 		arch_bar.position.y = arch_y
 		arch_bar.scale = Vector3((post_x * 2.02) / 15.6, 0.44 if is_neon else 0.48, 0.48 if is_neon else 0.52)
 		arch_bar.set_surface_override_material(0, beam_mat)
 		arch_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		arch_bar.visibility_range_end = vis_end
 
 	var old_lights := get_node_or_null("GantryLights")
 	if old_lights:
@@ -135,12 +143,16 @@ func apply_track_theme(theme_id: String) -> void:
 	add_child(holder)
 
 	var lmat := _make_emissive(light_col, 1.8)
-	var box_m := BoxMesh.new()
-	var sph_m := SphereMesh.new()
-	sph_m.radius = 0.24
-	sph_m.height = 0.48
-	sph_m.radial_segments = 8
-	sph_m.rings = 4
+	if _shared_box == null:
+		_shared_box = BoxMesh.new()
+	if _shared_sph == null:
+		_shared_sph = SphereMesh.new()
+		_shared_sph.radius = 0.24
+		_shared_sph.height = 0.48
+		_shared_sph.radial_segments = 8
+		_shared_sph.rings = 4
+	var box_m := _shared_box
+	var sph_m := _shared_sph
 
 	# Glowing horizontal accent strip along lower face of gantry
 	var strip := MeshInstance3D.new()
@@ -149,6 +161,7 @@ func apply_track_theme(theme_id: String) -> void:
 	strip.position = Vector3(0.0, arch_y - 0.32, 0.0)
 	strip.material_override = lmat
 	strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	strip.visibility_range_end = vis_end
 	holder.add_child(strip)
 
 	# 5 glowing beacon lamps along the overhead gantry span
@@ -163,6 +176,7 @@ func apply_track_theme(theme_id: String) -> void:
 			lamp.position = Vector3(bx, arch_y, bz)
 			lamp.material_override = bmat
 			lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			lamp.visibility_range_end = vis_end
 			holder.add_child(lamp)
 		if is_finish_line:
 			_anim_lights.append({"mat": bmat, "phase": float(bi) * 0.9, "speed": 4.2, "min_e": 0.65, "max_e": 2.3})

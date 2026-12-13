@@ -15,6 +15,8 @@ const WHEEL_SPORT_SCENE := "res://assets/models/toy_car_wheel.glb"
 const WHEEL_OFFROAD_SCENE := "res://assets/models/toy_car_wheel_offroad.glb"
 
 static var _scene_cache: Dictionary = {}
+static var _ao_mesh: PlaneMesh = null
+static var _ao_mat: StandardMaterial3D = null
 
 
 static func _get_packed(path: String) -> PackedScene:
@@ -90,17 +92,134 @@ static func apply_car_appearance(
 					w.add_child(w_inst)
 				w.set_meta("wheel_kind", build_key)
 
-	# Determine colors
-	var body_hex := str(car_data.get("body", "#F0242E"))
-	if paint_override != "default" and paint_override != "":
-		for p in GameState.cosmetics_catalog.get("paints", []):
-			if str(p["id"]) == paint_override and str(p.get("color", "")) != "":
-				body_hex = str(p["color"])
-				break
+	# Legacy GLB fallback only; procedural models already carry their cached materials
+	if car_body_root.get_node_or_null("ProceduralBody") == null:
+		var body_hex := str(car_data.get("body", "#F0242E"))
+		if paint_override != "default" and paint_override != "":
+			for p in GameState.cosmetics_catalog.get("paints", []):
+				if str(p["id"]) == paint_override and str(p.get("color", "")) != "":
+					body_hex = str(p["color"])
+					break
 
-	var body_col := Color.from_string(body_hex, Color(0.94, 0.14, 0.18))
-	var accent_col := Color.from_string(str(car_data.get("accent", "#FFC714")), Color(1.0, 0.78, 0.08))
-	var wheel_col := Color.from_string(str(car_data.get("wheel", "#FFE040")), Color(1.0, 0.85, 0.2))
+		var body_col := Color.from_string(body_hex, Color(0.94, 0.14, 0.18))
+		var accent_col := Color.from_string(str(car_data.get("accent", "#FFC714")), Color(1.0, 0.78, 0.08))
+		var wheel_col := Color.from_string(str(car_data.get("wheel", "#FFE040")), Color(1.0, 0.85, 0.2))
+
+		var mat_body := StandardMaterial3D.new()
+		mat_body.albedo_color = body_col
+		mat_body.roughness = 0.11
+		mat_body.metallic = 0.65 if paint_override == "gold_trophy" else 0.32
+		mat_body.clearcoat_enabled = true
+		mat_body.clearcoat = 1.0
+		mat_body.clearcoat_roughness = 0.035
+		mat_body.rim_enabled = true
+		mat_body.rim = 0.22
+		mat_body.rim_tint = 0.45
+
+		var mat_accent := StandardMaterial3D.new()
+		mat_accent.albedo_color = accent_col
+		mat_accent.roughness = 0.14
+		mat_accent.metallic = 0.24
+		mat_accent.clearcoat_enabled = true
+		mat_accent.clearcoat = 0.88
+		mat_accent.clearcoat_roughness = 0.05
+
+		var mat_glass := StandardMaterial3D.new()
+		mat_glass.albedo_color = Color(0.03, 0.06, 0.11, 1.0)
+		mat_glass.roughness = 0.02
+		mat_glass.metallic = 0.82
+		mat_glass.clearcoat_enabled = true
+		mat_glass.clearcoat = 1.0
+		mat_glass.clearcoat_roughness = 0.01
+		mat_glass.rim_enabled = true
+		mat_glass.rim = 0.42
+		mat_glass.rim_tint = 0.70
+
+		var mat_trim := StandardMaterial3D.new()
+		mat_trim.albedo_color = Color(0.09, 0.10, 0.13)
+		mat_trim.roughness = 0.42
+		mat_trim.metallic = 0.18
+		mat_trim.normal_enabled = true
+		mat_trim.normal_texture = PBR.get_carbon_weave_normal()
+		mat_trim.normal_scale = 0.55
+		mat_trim.uv1_scale = Vector3(8.0, 8.0, 8.0)
+
+		var mat_chrome := StandardMaterial3D.new()
+		mat_chrome.albedo_color = Color(0.90, 0.93, 0.98)
+		mat_chrome.metallic = 0.94
+		mat_chrome.roughness = 0.08
+		mat_chrome.clearcoat_enabled = true
+		mat_chrome.clearcoat = 0.50
+
+		var mat_headlight := StandardMaterial3D.new()
+		mat_headlight.albedo_color = Color(1.0, 0.98, 0.90)
+		mat_headlight.roughness = 0.05
+		mat_headlight.metallic = 0.2
+		mat_headlight.emission_enabled = true
+		mat_headlight.emission = Color(1.0, 0.95, 0.82)
+		mat_headlight.emission_energy_multiplier = 2.1
+
+		var mat_taillight := StandardMaterial3D.new()
+		mat_taillight.albedo_color = Color(0.95, 0.06, 0.06)
+		mat_taillight.roughness = 0.06
+		mat_taillight.emission_enabled = true
+		mat_taillight.emission = Color(1.0, 0.08, 0.06)
+		mat_taillight.emission_energy_multiplier = 1.85
+
+		var mat_tire := StandardMaterial3D.new()
+		mat_tire.albedo_color = Color(0.075, 0.08, 0.09)
+		mat_tire.roughness = 0.74
+		mat_tire.metallic = 0.02
+		mat_tire.normal_enabled = true
+		mat_tire.normal_texture = PBR.get_tire_tread_normal()
+		mat_tire.normal_scale = 0.90
+		mat_tire.uv1_scale = Vector3(3.0, 3.0, 3.0)
+
+		var mat_rim := StandardMaterial3D.new()
+		mat_rim.albedo_color = wheel_col
+		mat_rim.roughness = 0.14
+		mat_rim.metallic = 0.86
+		mat_rim.clearcoat_enabled = true
+		mat_rim.clearcoat = 0.72
+		mat_rim.clearcoat_roughness = 0.05
+
+		var mat_brake := StandardMaterial3D.new()
+		mat_brake.albedo_color = Color(0.76, 0.12, 0.10)
+		mat_brake.roughness = 0.24
+		mat_brake.metallic = 0.72
+		mat_brake.clearcoat_enabled = true
+		mat_brake.clearcoat = 0.50
+
+		for child in _all_mesh_children(car_body_root):
+			var n := child.name
+			if n.begins_with("Chassis") or n.begins_with("Roof") or n.begins_with("Fender") or (n.begins_with("Hood") and not n.begins_with("HoodStripe")):
+				child.set_surface_override_material(0, mat_body)
+			elif n.begins_with("Spoiler") or n.begins_with("Bumper") or n.begins_with("Stripe") or n.begins_with("Accent") or n.begins_with("HoodStripe") or n.begins_with("FrontBumper") or n.begins_with("RearBumper"):
+				child.set_surface_override_material(0, mat_accent)
+			elif n.begins_with("Glass"):
+				child.set_surface_override_material(0, mat_glass)
+			elif n.begins_with("Trim") or n.begins_with("Grille"):
+				child.set_surface_override_material(0, mat_trim)
+			elif n.begins_with("Chrome") or n.begins_with("Exhaust"):
+				child.set_surface_override_material(0, mat_chrome)
+			elif n.begins_with("Headlight"):
+				child.set_surface_override_material(0, mat_headlight)
+			elif n.begins_with("Taillight"):
+				child.set_surface_override_material(0, mat_taillight)
+
+		for w in wheel_nodes:
+			if w is Node3D:
+				for m in _all_mesh_children(w):
+					if m.name.begins_with("Rim"):
+						m.set_surface_override_material(0, mat_rim)
+					elif m.name.begins_with("Chrome"):
+						m.set_surface_override_material(0, mat_chrome)
+					elif m.name.begins_with("Tire"):
+						m.set_surface_override_material(0, mat_tire)
+					elif m.name.begins_with("Brake"):
+						m.set_surface_override_material(0, mat_brake)
+					elif m.name.begins_with("Trim"):
+						m.set_surface_override_material(0, mat_trim)
 
 	# Subtle per-car scale variation on top of distinct archetype silhouettes
 	var sc_arr: Array = car_data.get("scale", [1.0, 1.0, 1.0])
@@ -110,147 +229,25 @@ static func apply_car_appearance(
 		var sz := lerpf(1.0, float(sc_arr[2]), 0.45)
 		car_body_root.scale = Vector3(sx, sy, sz)
 
-	# Glossy automotive clearcoat & metallic-flake PBR materials
-	var mat_body := StandardMaterial3D.new()
-	mat_body.albedo_color = body_col
-	mat_body.roughness = 0.11
-	mat_body.metallic = 0.65 if paint_override == "gold_trophy" else 0.32
-	mat_body.clearcoat_enabled = true
-	mat_body.clearcoat = 1.0
-	mat_body.clearcoat_roughness = 0.035
-	mat_body.rim_enabled = true
-	mat_body.rim = 0.22
-	mat_body.rim_tint = 0.45
-
-	var mat_accent := StandardMaterial3D.new()
-	mat_accent.albedo_color = accent_col
-	mat_accent.roughness = 0.14
-	mat_accent.metallic = 0.24
-	mat_accent.clearcoat_enabled = true
-	mat_accent.clearcoat = 0.88
-	mat_accent.clearcoat_roughness = 0.05
-
-	# Realistic tinted automotive glass with crisp sky/environment reflections
-	var mat_glass := StandardMaterial3D.new()
-	mat_glass.albedo_color = Color(0.03, 0.06, 0.11, 1.0)
-	mat_glass.roughness = 0.02
-	mat_glass.metallic = 0.82
-	mat_glass.clearcoat_enabled = true
-	mat_glass.clearcoat = 1.0
-	mat_glass.clearcoat_roughness = 0.01
-	mat_glass.rim_enabled = true
-	mat_glass.rim = 0.42
-	mat_glass.rim_tint = 0.70
-
-	var mat_trim := StandardMaterial3D.new()
-	mat_trim.albedo_color = Color(0.09, 0.10, 0.13)
-	mat_trim.roughness = 0.42
-	mat_trim.metallic = 0.18
-	mat_trim.normal_enabled = true
-	mat_trim.normal_texture = PBR.get_carbon_weave_normal()
-	mat_trim.normal_scale = 0.55
-	mat_trim.uv1_scale = Vector3(8.0, 8.0, 8.0)
-
-	var mat_chrome := StandardMaterial3D.new()
-	mat_chrome.albedo_color = Color(0.90, 0.93, 0.98)
-	mat_chrome.metallic = 0.94
-	mat_chrome.roughness = 0.08
-	mat_chrome.clearcoat_enabled = true
-	mat_chrome.clearcoat = 0.50
-
-	var mat_headlight := StandardMaterial3D.new()
-	mat_headlight.albedo_color = Color(1.0, 0.98, 0.90)
-	mat_headlight.roughness = 0.05
-	mat_headlight.metallic = 0.2
-	mat_headlight.emission_enabled = true
-	mat_headlight.emission = Color(1.0, 0.95, 0.82)
-	mat_headlight.emission_energy_multiplier = 2.1
-
-	var mat_taillight := StandardMaterial3D.new()
-	mat_taillight.albedo_color = Color(0.95, 0.06, 0.06)
-	mat_taillight.roughness = 0.06
-	mat_taillight.emission_enabled = true
-	mat_taillight.emission = Color(1.0, 0.08, 0.06)
-	mat_taillight.emission_energy_multiplier = 1.85
-
-	var mat_tire := StandardMaterial3D.new()
-	mat_tire.albedo_color = Color(0.075, 0.08, 0.09)
-	mat_tire.roughness = 0.74
-	mat_tire.metallic = 0.02
-	mat_tire.normal_enabled = true
-	mat_tire.normal_texture = PBR.get_tire_tread_normal()
-	mat_tire.normal_scale = 0.90
-	mat_tire.uv1_scale = Vector3(3.0, 3.0, 3.0)
-
-	var mat_rim := StandardMaterial3D.new()
-	mat_rim.albedo_color = wheel_col
-	mat_rim.roughness = 0.14
-	mat_rim.metallic = 0.86
-	mat_rim.clearcoat_enabled = true
-	mat_rim.clearcoat = 0.72
-	mat_rim.clearcoat_roughness = 0.05
-
-	var mat_brake := StandardMaterial3D.new()
-	mat_brake.albedo_color = Color(0.76, 0.12, 0.10)
-	mat_brake.roughness = 0.24
-	mat_brake.metallic = 0.72
-	mat_brake.clearcoat_enabled = true
-	mat_brake.clearcoat = 0.50
-
-	# Apply materials to body meshes by semantic prefix (legacy GLB fallback only;
-	# procedural models already carry their final materials)
-	var _legacy: Array[MeshInstance3D] = []
-	if car_body_root.get_node_or_null("ProceduralBody") == null:
-		_legacy = _all_mesh_children(car_body_root)
-	for child in _legacy:
-		var n := child.name
-		if n.begins_with("Chassis") or n.begins_with("Roof") or n.begins_with("Fender") or (n.begins_with("Hood") and not n.begins_with("HoodStripe")):
-			child.set_surface_override_material(0, mat_body)
-		elif n.begins_with("Spoiler") or n.begins_with("Bumper") or n.begins_with("Stripe") or n.begins_with("Accent") or n.begins_with("HoodStripe") or n.begins_with("FrontBumper") or n.begins_with("RearBumper"):
-			child.set_surface_override_material(0, mat_accent)
-		elif n.begins_with("Glass"):
-			child.set_surface_override_material(0, mat_glass)
-		elif n.begins_with("Trim") or n.begins_with("Grille"):
-			child.set_surface_override_material(0, mat_trim)
-		elif n.begins_with("Chrome") or n.begins_with("Exhaust"):
-			child.set_surface_override_material(0, mat_chrome)
-		elif n.begins_with("Headlight"):
-			child.set_surface_override_material(0, mat_headlight)
-		elif n.begins_with("Taillight"):
-			child.set_surface_override_material(0, mat_taillight)
-
-	# Apply materials to wheels (legacy GLB wheels only)
-	for w in (wheel_nodes if car_body_root.get_node_or_null("ProceduralBody") == null else []):
-		if w is Node3D:
-			for m in _all_mesh_children(w):
-				if m.name.begins_with("Rim"):
-					m.set_surface_override_material(0, mat_rim)
-				elif m.name.begins_with("Chrome"):
-					m.set_surface_override_material(0, mat_chrome)
-				elif m.name.begins_with("Tire"):
-					m.set_surface_override_material(0, mat_tire)
-				elif m.name.begins_with("Brake"):
-					m.set_surface_override_material(0, mat_brake)
-				elif m.name.begins_with("Trim"):
-					m.set_surface_override_material(0, mat_trim)
-
-	# Grounded soft contact AO shadow under the car chassis
+	# Grounded soft contact AO shadow under the car chassis (cached mesh + material)
 	var old_ao := car_body_root.get_node_or_null("ContactAO")
 	if old_ao == null:
+		if _ao_mesh == null:
+			_ao_mesh = PlaneMesh.new()
+			_ao_mesh.size = Vector2(2.45, 3.85)
+		if _ao_mat == null:
+			_ao_mat = StandardMaterial3D.new()
+			_ao_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_ao_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_ao_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			_ao_mat.albedo_texture = PBR.get_contact_ao_texture()
+			_ao_mat.render_priority = -1
 		var ao_mesh := MeshInstance3D.new()
 		ao_mesh.name = "ContactAO"
-		var qm := PlaneMesh.new()
-		qm.size = Vector2(2.45, 3.85)
-		ao_mesh.mesh = qm
+		ao_mesh.mesh = _ao_mesh
 		ao_mesh.position = Vector3(0.0, -0.32, 0.0)
 		ao_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var ao_mat := StandardMaterial3D.new()
-		ao_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		ao_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		ao_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-		ao_mat.albedo_texture = PBR.get_contact_ao_texture()
-		ao_mat.render_priority = -1
-		ao_mesh.material_override = ao_mat
+		ao_mesh.material_override = _ao_mat
 		car_body_root.add_child(ao_mesh)
 
 	# Attach 3D Toy Topper cosmetic

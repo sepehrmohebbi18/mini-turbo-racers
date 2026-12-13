@@ -113,27 +113,46 @@ var _wheel_base_offsets: Array[Vector3] = []
 var _wall_slide_timer: float = 0.0
 var _wall_normal_last: Vector3 = Vector3.ZERO
 var _road_pts: Array[Vector3] = []
+var _last_road_idx: int = 0
+var _hyper_emit_cd: float = 0.0
 
 
 func set_road_centerline(pts: Array[Vector3]) -> void:
 	_road_pts = pts.duplicate()
+	_last_road_idx = 0
 
 
 func _get_nearest_track_fwd(pos: Vector3) -> Vector3:
-	if _road_pts.size() < 2:
+	var n := _road_pts.size()
+	if n < 2:
 		return Vector3.ZERO
-	var best_idx := 0
-	var best_d2 := 9999999.0
-	for i in range(_road_pts.size()):
-		var p := _road_pts[i]
+	var best_idx := _last_road_idx % n
+	var bp := _road_pts[best_idx]
+	var bdx := pos.x - bp.x
+	var bdz := pos.z - bp.z
+	var best_d2 := bdx * bdx + bdz * bdz
+	# Local window search first (O(16) instead of full track scan)
+	for off in range(-8, 9):
+		var idx := (best_idx + off + n) % n
+		var p := _road_pts[idx]
 		var dx := pos.x - p.x
 		var dz := pos.z - p.z
 		var d2 := dx * dx + dz * dz
 		if d2 < best_d2:
 			best_d2 = d2
-			best_idx = i
+			best_idx = idx
+	if best_d2 > 225.0:
+		for i in range(n):
+			var p := _road_pts[i]
+			var dx := pos.x - p.x
+			var dz := pos.z - p.z
+			var d2 := dx * dx + dz * dz
+			if d2 < best_d2:
+				best_d2 = d2
+				best_idx = i
+	_last_road_idx = best_idx
 	var p0 := _road_pts[best_idx]
-	var p1 := _road_pts[(best_idx + 1) % _road_pts.size()]
+	var p1 := _road_pts[(best_idx + 1) % n]
 	var seg := Vector3(p1.x - p0.x, 0.0, p1.z - p0.z)
 	if seg.length_squared() < 0.001:
 		return Vector3.ZERO
@@ -495,10 +514,15 @@ func _physics_process(delta: float) -> void:
 	if is_hyper:
 		hyper_timer -= delta
 		hyper_charge = clampf((hyper_timer / 5.0) * 100.0, 0.0, 100.0)
+		_hyper_emit_cd -= delta
 		if hyper_timer <= 0.0:
 			is_hyper = false
 			hyper_charge = 0.0
-		hyper_state_changed.emit(hyper_charge / 100.0, is_hyper)
+			_hyper_emit_cd = 0.0
+			hyper_state_changed.emit(0.0, false)
+		elif _hyper_emit_cd <= 0.0:
+			_hyper_emit_cd = 0.05
+			hyper_state_changed.emit(hyper_charge / 100.0, true)
 
 	# Read raw steering input and apply progressive turn-in / crisp return & counter-steer
 	var raw_steer := clampf(
@@ -836,12 +860,19 @@ func _update_visuals(delta: float, steer_input: float) -> void:
 		var target_roll := -steer_input * 0.14 * clampf(current_speed / 18.0, 0.0, 1.0)
 		var target_yaw_vis := drift_dir * 0.22 if is_drifting else 0.0
 		var target_pitch_vis := -0.05 if (boost_timer > 0.0 or is_hyper) else 0.0
-		body_pivot.rotation.z = lerpf(body_pivot.rotation.z, target_roll, delta * 10.0)
-		body_pivot.rotation.y = lerpf(body_pivot.rotation.y, target_yaw_vis, delta * 9.0)
-		body_pivot.rotation.x = lerpf(body_pivot.rotation.x, target_pitch_vis, delta * 8.0)
+		var idle_bob := 0.0
+		if current_speed < 2.5:
+			# Toy-engine idle vibration & eager countdown breathing
+			var rev_amp := 0.012 if (not controls_enabled and Input.is_action_pressed("accelerate")) else 0.005
+			idle_bob = sin(_vfx_t * 26.0) * rev_amp
+			target_roll += sin(_vfx_t * 19.0) * rev_amp
+		body_pivot.position.y = lerpf(body_pivot.position.y, idle_bob, 1.0 - exp(-18.0 * delta))
+		body_pivot.rotation.z = lerpf(body_pivot.rotation.z, target_roll, 1.0 - exp(-10.0 * delta))
+		body_pivot.rotation.y = lerpf(body_pivot.rotation.y, target_yaw_vis, 1.0 - exp(-9.0 * delta))
+		body_pivot.rotation.x = lerpf(body_pivot.rotation.x, target_pitch_vis, 1.0 - exp(-8.0 * delta))
 
 	_wheel_spin -= (forward_speed / wheel_radius) * delta
-	_visual_steer = lerpf(_visual_steer, steer_input * 0.42, delta * 12.0)
+	_visual_steer = lerpf(_visual_steer, steer_input * 0.42, 1.0 - exp(-12.0 * delta))
 	for i in range(4):
 		wheel_nodes[i].rotation.x = _wheel_spin
 		if i < 2:

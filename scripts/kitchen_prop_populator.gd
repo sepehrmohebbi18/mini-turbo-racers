@@ -246,7 +246,7 @@ static func _get_mesh(key: String) -> Mesh:
 	return m
 
 
-static func _add_multimesh(parent: Node3D, mesh: Mesh, mat: Material, xforms: Array[Transform3D], cast_shadows: bool = true) -> void:
+static func _add_multimesh(parent: Node3D, mesh: Mesh, mat: Material, xforms: Array[Transform3D], cast_shadows: bool = true, vis_end: float = 0.0) -> void:
 	if xforms.is_empty() or mesh == null:
 		return
 	var mm := MultiMesh.new()
@@ -259,6 +259,8 @@ static func _add_multimesh(parent: Node3D, mesh: Mesh, mat: Material, xforms: Ar
 	mmi.multimesh = mm
 	mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if vis_end > 0.0:
+		mmi.visibility_range_end = vis_end
 	parent.add_child(mmi)
 
 
@@ -321,6 +323,7 @@ static func _build_enclosed_kitchen_room(root: Node3D, env_inst: Node) -> void:
 			if not (child is MeshInstance3D):
 				continue
 			var mi := child as MeshInstance3D
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			match mi.name:
 				"Plane":
 					mi.material_override = floor_mat
@@ -394,18 +397,21 @@ static func _build_enclosed_kitchen_room(root: Node3D, env_inst: Node) -> void:
 		cord.position = lp + Vector3(0.0, 7.0, 0.0)
 		cord.scale = Vector3(0.6, 14.0, 0.6)
 		cord.material_override = dark_iron_mat
+		cord.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(cord)
 		var shade := MeshInstance3D.new()
 		shade.mesh = _get_mesh("bowl_outer")
 		shade.position = lp
 		shade.scale = Vector3(7.5, 6.0, 7.5)
 		shade.material_override = cab_sage_mat
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(shade)
 		var bulb := MeshInstance3D.new()
 		bulb.mesh = sph_m
 		bulb.position = lp - Vector3(0.0, 1.5, 0.0)
 		bulb.scale = Vector3(4.0, 3.2, 4.0)
 		bulb.material_override = lamp_glow
+		bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(bulb)
 
 	# Giant Sunlit Kitchen Window on the North Wall (z = -153, straight ahead from the start line!)
@@ -415,6 +421,7 @@ static func _build_enclosed_kitchen_room(root: Node3D, env_inst: Node) -> void:
 	win_glass.position = win_pos
 	win_glass.scale = Vector3(84.0, 44.0, 1.2)
 	win_glass.material_override = window_glow
+	win_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(win_glass)
 	for mx in [-42.0, -14.0, 14.0, 42.0]:
 		var bar := MeshInstance3D.new()
@@ -422,6 +429,7 @@ static func _build_enclosed_kitchen_room(root: Node3D, env_inst: Node) -> void:
 		bar.position = win_pos + Vector3(mx, 0.0, 0.8)
 		bar.scale = Vector3(2.4, 46.0, 2.2)
 		bar.material_override = trim_wood_mat
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(bar)
 	for my in [-22.0, 0.0, 22.0]:
 		var bar := MeshInstance3D.new()
@@ -429,6 +437,7 @@ static func _build_enclosed_kitchen_room(root: Node3D, env_inst: Node) -> void:
 		bar.position = win_pos + Vector3(0.0, my, 0.8)
 		bar.scale = Vector3(88.0, 2.4, 2.2)
 		bar.material_override = trim_wood_mat
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(bar)
 	for cx in [-48.0, 48.0]:
 		var curt := MeshInstance3D.new()
@@ -436,6 +445,7 @@ static func _build_enclosed_kitchen_room(root: Node3D, env_inst: Node) -> void:
 		curt.position = win_pos + Vector3(cx, 0.0, 1.6)
 		curt.scale = Vector3(13.0, 50.0, 2.8)
 		curt.material_override = curtain_mat
+		curt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(curt)
 
 	# Dress Cube_004 (left giant cabinet) with overhanging wooden countertop + cabinet doors + handles
@@ -444,6 +454,7 @@ static func _build_enclosed_kitchen_room(root: Node3D, env_inst: Node) -> void:
 	cab_top.position = Vector3(-62.0, 41.8, -35.0)
 	cab_top.scale = Vector3(45.5, 2.4, 65.5)
 	cab_top.material_override = counter_top_mat
+	cab_top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(cab_top)
 	for dz in [-52.0, -35.0, -18.0]:
 		var door := MeshInstance3D.new()
@@ -451,12 +462,14 @@ static func _build_enclosed_kitchen_room(root: Node3D, env_inst: Node) -> void:
 		door.position = Vector3(-40.6, 20.0, dz)
 		door.scale = Vector3(1.2, 30.0, 14.5)
 		door.material_override = cab_door_mat
+		door.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(door)
 		var handle := MeshInstance3D.new()
 		handle.mesh = cyl_m
 		handle.position = Vector3(-39.6, 26.0, dz + 4.5)
 		handle.scale = Vector3(0.7, 5.2, 0.7)
 		handle.material_override = steel_mat
+		handle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(handle)
 
 	# Giant Stove & Stainless Steel Range Hood against the North-West Wall (x = -52, z = -135)
@@ -466,18 +479,21 @@ static func _build_enclosed_kitchen_room(root: Node3D, env_inst: Node) -> void:
 	stove_body.position = stove_pos
 	stove_body.scale = Vector3(44.0, 38.0, 32.0)
 	stove_body.material_override = steel_mat
+	stove_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(stove_body)
 	var oven_win := MeshInstance3D.new()
 	oven_win.mesh = box_m
 	oven_win.position = stove_pos + Vector3(0.0, -3.0, 16.2)
 	oven_win.scale = Vector3(30.0, 19.0, 1.0)
 	oven_win.material_override = dark_iron_mat
+	oven_win.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(oven_win)
 	var hood := MeshInstance3D.new()
 	hood.mesh = box_m
 	hood.position = Vector3(-54.0, 68.0, -142.0)
 	hood.scale = Vector3(46.0, 22.0, 26.0)
 	hood.material_override = steel_mat
+	hood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(hood)
 	for bx in [-11.0, 11.0]:
 		for bz in [-6.0, 6.0]:
@@ -486,6 +502,7 @@ static func _build_enclosed_kitchen_room(root: Node3D, env_inst: Node) -> void:
 			burner.position = stove_pos + Vector3(bx, 19.3, bz)
 			burner.scale = Vector3(9.5, 1.5, 9.5)
 			burner.material_override = dark_iron_mat
+			burner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(burner)
 
 	# Giant Refrigerator Silhouette along the East Wall (x = 166, z = 48)
@@ -495,6 +512,7 @@ static func _build_enclosed_kitchen_room(root: Node3D, env_inst: Node) -> void:
 	fridge_body.position = fridge_pos
 	fridge_body.scale = Vector3(36.0, 86.0, 42.0)
 	fridge_body.material_override = fridge_mat
+	fridge_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(fridge_body)
 	for fy in [54.0, 22.0]:
 		var f_handle := MeshInstance3D.new()
@@ -502,12 +520,14 @@ static func _build_enclosed_kitchen_room(root: Node3D, env_inst: Node) -> void:
 		f_handle.position = Vector3(147.2, fy, 33.0)
 		f_handle.scale = Vector3(1.2, 16.0, 1.2)
 		f_handle.material_override = steel_mat
+		f_handle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(f_handle)
 	var f_seam := MeshInstance3D.new()
 	f_seam.mesh = box_m
 	f_seam.position = Vector3(147.8, 56.0, 48.0)
 	f_seam.scale = Vector3(0.8, 1.2, 42.5)
 	f_seam.material_override = dark_iron_mat
+	f_seam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(f_seam)
 
 
@@ -927,14 +947,14 @@ static func populate_kitchen(track_holder: Node3D, env_inst: Node, road_pts: Arr
 			pin_body_xforms.append(Transform3D(abasis.rotated(afwd, PI * 0.5).scaled_local(Vector3(1.15, 18.8, 1.15)), Vector3(ap.x, top_y, ap.z)))
 
 	# Commit batched MultiMeshes for 60 FPS WebGL performance
-	_add_multimesh(root, _get_cheese_wedge_mesh(), cheese_mat, cheese_xforms, true)
-	_add_multimesh(root, _get_mesh("cyl_1"), cheese_hole_mat, cheese_hole_xforms, false)
-	_add_multimesh(root, _get_mesh("plate_half"), plate_white_mat, plate_xforms, true)
-	_add_multimesh(root, _get_mesh("torus_1"), plate_blue_mat, plate_rim_xforms, false)
-	_add_multimesh(root, _get_shard_mesh(), plate_white_mat, shard_xforms, false)
-	_add_multimesh(root, _get_mesh("disc_1"), puddle_mat, puddle_xforms, false)
-	_add_multimesh(root, _get_mesh("torus_1"), crumb_mat, crumb_xforms, false)
-	_add_multimesh(root, _get_mesh("cyl_1"), pin_wood_mat, pin_body_xforms, true)
-	_add_multimesh(root, _get_mesh("cyl_1"), pin_handle_mat, pin_handle_xforms, true)
-	_add_multimesh(root, _get_draped_cloth_mesh(), cloth_red_mat, cloth_red_xforms, true)
-	_add_multimesh(root, _get_draped_cloth_mesh(), cloth_blue_mat, cloth_blue_xforms, true)
+	_add_multimesh(root, _get_cheese_wedge_mesh(), cheese_mat, cheese_xforms, true, 175.0)
+	_add_multimesh(root, _get_mesh("cyl_1"), cheese_hole_mat, cheese_hole_xforms, false, 145.0)
+	_add_multimesh(root, _get_mesh("plate_half"), plate_white_mat, plate_xforms, false, 165.0)
+	_add_multimesh(root, _get_mesh("torus_1"), plate_blue_mat, plate_rim_xforms, false, 165.0)
+	_add_multimesh(root, _get_shard_mesh(), plate_white_mat, shard_xforms, false, 130.0)
+	_add_multimesh(root, _get_mesh("disc_1"), puddle_mat, puddle_xforms, false, 150.0)
+	_add_multimesh(root, _get_mesh("torus_1"), crumb_mat, crumb_xforms, false, 125.0)
+	_add_multimesh(root, _get_mesh("cyl_1"), pin_wood_mat, pin_body_xforms, false, 185.0)
+	_add_multimesh(root, _get_mesh("cyl_1"), pin_handle_mat, pin_handle_xforms, false, 185.0)
+	_add_multimesh(root, _get_draped_cloth_mesh(), cloth_red_mat, cloth_red_xforms, false, 190.0)
+	_add_multimesh(root, _get_draped_cloth_mesh(), cloth_blue_mat, cloth_blue_xforms, false, 190.0)

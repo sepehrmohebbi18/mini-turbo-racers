@@ -151,10 +151,10 @@ func _apply_track_atmosphere() -> void:
 
 	if sun:
 		sun.shadow_enabled = true
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-		sun.directional_shadow_blend_splits = true
-		sun.directional_shadow_max_distance = 140.0
-		sun.shadow_blur = 1.6
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_blend_splits = false
+		sun.directional_shadow_max_distance = 72.0
+		sun.shadow_blur = 1.4
 		sun.shadow_bias = 0.04
 		sun.shadow_normal_bias = 1.0
 		sun.shadow_opacity = 0.78
@@ -317,10 +317,9 @@ func _apply_track_atmosphere() -> void:
 				sun.light_color = Color(1.0, 0.94, 0.82)
 				sun.light_energy = 1.06
 				sun.rotation_degrees = Vector3(-42.0, 22.0, 0.0)
-				sun.directional_shadow_max_distance = 165.0
 				sun.shadow_enabled = true
-				sun.shadow_blur = 1.8
-				sun.shadow_opacity = 0.80
+				sun.shadow_blur = 1.4
+				sun.shadow_opacity = 0.78
 		_:
 			var sky_col := Color.from_string(str(_track_meta.get("sky_color", "#88C8FA")), Color(0.55, 0.78, 0.98))
 			var sky_mat := ProceduralSkyMaterial.new()
@@ -379,7 +378,7 @@ func _spawn_lava_embers() -> void:
 		_cached_ember_mesh.material = em_mat
 
 	_ember_particles = CPUParticles3D.new()
-	_ember_particles.amount = 56
+	_ember_particles.amount = 36
 	_ember_particles.lifetime = 3.2
 	_ember_particles.preprocess = 1.0
 	_ember_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -400,10 +399,13 @@ func _spawn_lava_embers() -> void:
 	dynamic_holder.add_child(_ember_particles)
 
 
+static var _cached_snow_mesh: SphereMesh = null
+
+
 func _spawn_snowfall() -> void:
 	# Gentle round snowfall particles for Frostbite Circuit
 	_snow_particles = CPUParticles3D.new()
-	_snow_particles.amount = 72
+	_snow_particles.amount = 48
 	_snow_particles.lifetime = 3.6
 	_snow_particles.preprocess = 2.0
 	_snow_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -417,18 +419,18 @@ func _spawn_snowfall() -> void:
 	_snow_particles.scale_amount_max = 1.25
 	_snow_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	var snow_mat := StandardMaterial3D.new()
-	snow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	snow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	snow_mat.albedo_color = Color(0.95, 0.98, 1.0, 0.85)
-
-	var sm := SphereMesh.new()
-	sm.radius = 0.10
-	sm.height = 0.20
-	sm.radial_segments = 8
-	sm.rings = 5
-	sm.material = snow_mat
-	_snow_particles.mesh = sm
+	if _cached_snow_mesh == null:
+		var snow_mat := StandardMaterial3D.new()
+		snow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		snow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		snow_mat.albedo_color = Color(0.95, 0.98, 1.0, 0.85)
+		_cached_snow_mesh = SphereMesh.new()
+		_cached_snow_mesh.radius = 0.10
+		_cached_snow_mesh.height = 0.20
+		_cached_snow_mesh.radial_segments = 6
+		_cached_snow_mesh.rings = 4
+		_cached_snow_mesh.material = snow_mat
+	_snow_particles.mesh = _cached_snow_mesh
 	dynamic_holder.add_child(_snow_particles)
 
 
@@ -1040,27 +1042,23 @@ func _spawn_sky_clouds(parent: Node3D, center: Vector3, base_y: float, count: in
 	var cloud_mat := StandardMaterial3D.new()
 	cloud_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	cloud_mat.albedo_color = Color(0.96, 0.98, 1.0)
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 1.05
+	sm.radial_segments = 8
+	sm.rings = 5
+	var xforms: Array[Transform3D] = []
 	for i in range(count):
 		var ang := (float(i) / float(count)) * TAU + 0.12
 		var dist := 115.0 + float((i * 37) % 95)
 		var cy := base_y + float((i * 11) % 26)
-		var cluster := Node3D.new()
-		cluster.position = center + Vector3(cos(ang) * dist, cy, sin(ang) * dist)
-		cluster.rotation.y = ang
-		parent.add_child(cluster)
+		var cpos := center + Vector3(cos(ang) * dist, cy, sin(ang) * dist)
+		var basis := Basis(Vector3.UP, ang)
 		for p_idx in range(3):
-			var puff := MeshInstance3D.new()
-			var sm := SphereMesh.new()
 			var rad := (11.0 if p_idx == 1 else 7.8) + float(i % 4) * 1.4
-			sm.radius = rad
-			sm.height = rad * 1.05
-			sm.radial_segments = 8
-			sm.rings = 5
-			puff.mesh = sm
-			puff.material_override = cloud_mat
-			puff.position = Vector3((float(p_idx) - 1.0) * (rad * 0.95), 1.6 if p_idx == 1 else 0.0, 0.0)
-			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			cluster.add_child(puff)
+			var off := basis * Vector3((float(p_idx) - 1.0) * (rad * 0.95), 1.6 if p_idx == 1 else 0.0, 0.0)
+			xforms.append(Transform3D(basis.scaled_local(Vector3.ONE * rad), cpos + off))
+	TrackEnvironmentBuilder._add_multimesh(parent, sm, cloud_mat, xforms, false)
 
 
 func _physics_process(_delta: float) -> void:
@@ -1195,13 +1193,55 @@ func _setup_time_trial_ghost() -> void:
 	dynamic_holder.add_child(_ghost_node)
 
 
+var _hud_timer_accum: float = 0.0
+var _pos_update_accum: float = 0.0
+var _last_player_wp_idx: int = 0
+
+
+func _find_nearest_road_idx(cp_pos: Vector3) -> int:
+	var n := _road_path_pts.size()
+	if n == 0:
+		return 0
+	var best_idx := _last_player_wp_idx % n
+	var bp := _road_path_pts[best_idx]
+	var dx0 := cp_pos.x - bp.x
+	var dz0 := cp_pos.z - bp.z
+	var best_d2 := dx0 * dx0 + dz0 * dz0
+	for off in range(-10, 11):
+		var idx := (best_idx + off + n) % n
+		var p := _road_path_pts[idx]
+		var dx := cp_pos.x - p.x
+		var dz := cp_pos.z - p.z
+		var d2 := dx * dx + dz * dz
+		if d2 < best_d2:
+			best_d2 = d2
+			best_idx = idx
+	if best_d2 > 324.0:
+		for i in range(n):
+			var p := _road_path_pts[i]
+			var dx := cp_pos.x - p.x
+			var dz := cp_pos.z - p.z
+			var d2 := dx * dx + dz * dz
+			if d2 < best_d2:
+				best_d2 = d2
+				best_idx = i
+	_last_player_wp_idx = best_idx
+	return best_idx
+
+
 func _process(delta: float) -> void:
 	if chase_cam:
 		chase_cam.looking_back = _hud_looking_back or Input.is_action_pressed("look_back")
 	if _race_active and not _race_finished:
 		_race_time += delta
-		hud.update_timer(_race_time)
-		_update_race_position()
+		_hud_timer_accum += delta
+		if _hud_timer_accum >= 0.05:
+			_hud_timer_accum = 0.0
+			hud.update_timer(_race_time)
+		_pos_update_accum += delta
+		if _pos_update_accum >= 0.10:
+			_pos_update_accum = 0.0
+			_update_race_position()
 
 		# Daily Mission: Stay Airborne for 4 Seconds
 		if not car.is_grounded:
@@ -1215,7 +1255,7 @@ func _process(delta: float) -> void:
 			_slipstream_cd -= delta
 		elif GameState.game_mode == "race_coop" or GameState.game_mode == "race_2v2":
 			for ai in _ai_cars:
-				if ai.team_id == 0 and car.global_position.distance_to(ai.global_position) < 9.5:
+				if ai.team_id == 0 and car.global_position.distance_squared_to(ai.global_position) < 90.25:
 					_slipstream_cd = 4.0
 					car.apply_buddy_slipstream()
 					ai.apply_buddy_slipstream()
@@ -1233,7 +1273,7 @@ func _process(delta: float) -> void:
 				var fidx := mini(int(_race_time / 0.1), _ghost_playback.size() - 1)
 				var fr: Array = _ghost_playback[fidx]
 				if fr.size() >= 4:
-					_ghost_node.global_position = _ghost_node.global_position.lerp(Vector3(float(fr[0]), float(fr[1]), float(fr[2])), delta * 12.0)
+					_ghost_node.global_position = _ghost_node.global_position.lerp(Vector3(float(fr[0]), float(fr[1]), float(fr[2])), minf(1.0, delta * 12.0))
 					_ghost_node.rotation.y = float(fr[3])
 
 	var kmh := int(round(car.current_speed * 3.6))
@@ -1255,19 +1295,12 @@ func _update_offtrack_guidance() -> void:
 			hud.update_offtrack_guide(false, "")
 		return
 	var cp := car.global_position
-	var best_idx := 0
-	var best_dist_sq := 999999.0
-	for i in range(_road_path_pts.size()):
-		var p := _road_path_pts[i]
-		var dx := cp.x - p.x
-		var dz := cp.z - p.z
-		var d2 := dx * dx + dz * dz
-		if d2 < best_dist_sq:
-			best_dist_sq = d2
-			best_idx = i
-
-	var best_dist := sqrt(best_dist_sq)
+	var best_idx := _find_nearest_road_idx(cp)
 	var nearest := _road_path_pts[best_idx]
+	var dx := cp.x - nearest.x
+	var dz := cp.z - nearest.z
+	var best_dist_sq := dx * dx + dz * dz
+
 	var next_pt := _road_path_pts[(best_idx + 2) % _road_path_pts.size()]
 	var road_fwd := Vector3(next_pt.x - nearest.x, 0.0, next_pt.z - nearest.z)
 	if road_fwd.length_squared() < 0.01:
@@ -1283,7 +1316,7 @@ func _update_offtrack_guidance() -> void:
 	if car_right.length_squared() > 0.01:
 		car_right = car_right.normalized()
 
-	if best_dist > 9.2:
+	if best_dist_sq > 84.64: # 9.2^2
 		var to_road := Vector3(nearest.x - cp.x, 0.0, nearest.z - cp.z).normalized()
 		var side := car_right.dot(to_road)
 		var dir_msg := "◀ ROAD LEFT  (PRESS R TO RESPAWN)" if side < -0.15 else ("ROAD RIGHT ▶  (PRESS R TO RESPAWN)" if side > 0.15 else "▲ ROAD AHEAD  (PRESS R TO RESPAWN)")
@@ -1301,17 +1334,7 @@ func _compute_player_lap_progress() -> float:
 	var completed_cps := (_total_checkpoints - 1) if _next_checkpoint_idx == 0 else maxi(0, _next_checkpoint_idx - 1)
 	var base_frac := float(completed_cps) / float(maxi(1, _total_checkpoints))
 	if _road_path_pts.size() >= 8 and car:
-		var best_idx := 0
-		var best_d2 := 99999999.0
-		var cp_pos := car.global_position
-		for i in range(_road_path_pts.size()):
-			var p := _road_path_pts[i]
-			var dx := cp_pos.x - p.x
-			var dz := cp_pos.z - p.z
-			var d2 := dx * dx + dz * dz
-			if d2 < best_d2:
-				best_d2 = d2
-				best_idx = i
+		var best_idx := _find_nearest_road_idx(car.global_position)
 		var wp_frac := float(best_idx) / float(_road_path_pts.size())
 		# Guard against wrap-around jump right before start/finish line
 		if completed_cps == 0 and wp_frac > 0.75:

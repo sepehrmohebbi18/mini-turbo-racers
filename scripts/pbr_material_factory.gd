@@ -16,19 +16,54 @@ static func _hash2(x: int, y: int, seed_val: int) -> float:
 
 
 static func _build_normal_from_heights(heights: PackedFloat32Array, w: int, h: int, strength: float) -> ImageTexture:
-	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+	var data := PackedByteArray()
+	data.resize(w * h * 3)
+	var half_s := strength
+	var idx := 0
 	for y in range(h):
-		var ym := (y - 1 + h) % h
-		var yp := (y + 1) % h
+		var ym := y - 1 if y > 0 else h - 1
+		var yp := y + 1 if y + 1 < h else 0
+		var row := y * w
+		var row_m := ym * w
+		var row_p := yp * w
 		for x in range(w):
-			var xm := (x - 1 + w) % w
-			var xp := (x + 1) % w
-			var dx := (heights[y * w + xp] - heights[y * w + xm]) * strength
-			var dy := (heights[yp * w + x] - heights[ym * w + x]) * strength
-			var n := Vector3(-dx, -dy, 1.0).normalized()
-			img.set_pixel(x, y, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, 1.0))
+			var xm := x - 1 if x > 0 else w - 1
+			var xp := x + 1 if x + 1 < w else 0
+			var dx := (heights[row + xp] - heights[row + xm]) * half_s
+			var dy := (heights[row_p + x] - heights[row_m + x]) * half_s
+			var inv_len := 1.0 / sqrt(dx * dx + dy * dy + 1.0)
+			data[idx] = clampi(int(((-dx * inv_len) * 0.5 + 0.5) * 255.0), 0, 255)
+			data[idx + 1] = clampi(int(((-dy * inv_len) * 0.5 + 0.5) * 255.0), 0, 255)
+			data[idx + 2] = clampi(int(((inv_len) * 0.5 + 0.5) * 255.0), 0, 255)
+			idx += 3
+	var img := Image.create_from_data(w, h, false, Image.FORMAT_RGB8, data)
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
+
+
+static func _extract_luminance_heights(tex: Texture2D, max_dim: int) -> Dictionary:
+	var src := tex.get_image()
+	if src == null or src.is_empty():
+		return {}
+	var img := src.duplicate() as Image
+	if img.is_compressed():
+		img.decompress()
+	var w := mini(img.get_width(), max_dim)
+	var h := mini(img.get_height(), max_dim)
+	if img.get_width() != w or img.get_height() != h:
+		img.resize(w, h, Image.INTERPOLATE_BILINEAR)
+	if img.get_format() != Image.FORMAT_RGB8:
+		img.convert(Image.FORMAT_RGB8)
+	var raw := img.get_data()
+	var total := w * h
+	var heights := PackedFloat32Array()
+	heights.resize(total)
+	var ri := 0
+	const INV_255 := 1.0 / 255.0
+	for i in range(total):
+		heights[i] = (float(raw[ri]) * 0.299 + float(raw[ri + 1]) * 0.587 + float(raw[ri + 2]) * 0.114) * INV_255
+		ri += 3
+	return {"w": w, "h": h, "heights": heights}
 
 
 static func get_normal_from_texture(tex: Texture2D, cache_key: String, strength: float = 2.2) -> Texture2D:
@@ -37,22 +72,10 @@ static func get_normal_from_texture(tex: Texture2D, cache_key: String, strength:
 		return _normal_cache[key] as Texture2D
 	if tex == null:
 		return null
-	var src := tex.get_image()
-	if src == null or src.is_empty():
+	var ext := _extract_luminance_heights(tex, 128)
+	if ext.is_empty():
 		return null
-	var img := src.duplicate() as Image
-	if img.is_compressed():
-		img.decompress()
-	var w := mini(img.get_width(), 256)
-	var h := mini(img.get_height(), 256)
-	if img.get_width() != w or img.get_height() != h:
-		img.resize(w, h, Image.INTERPOLATE_BILINEAR)
-	var heights := PackedFloat32Array()
-	heights.resize(w * h)
-	for y in range(h):
-		for x in range(w):
-			heights[y * w + x] = img.get_pixel(x, y).get_luminance()
-	var ntex := _build_normal_from_heights(heights, w, h, strength)
+	var ntex := _build_normal_from_heights(ext["heights"] as PackedFloat32Array, int(ext["w"]), int(ext["h"]), strength)
 	_normal_cache[key] = ntex
 	return ntex
 
@@ -63,22 +86,22 @@ static func get_ao_from_texture(tex: Texture2D, cache_key: String, min_ao: float
 		return _ao_cache[key] as Texture2D
 	if tex == null:
 		return null
-	var src := tex.get_image()
-	if src == null or src.is_empty():
+	var ext := _extract_luminance_heights(tex, 128)
+	if ext.is_empty():
 		return null
-	var img := src.duplicate() as Image
-	if img.is_compressed():
-		img.decompress()
-	var w := mini(img.get_width(), 256)
-	var h := mini(img.get_height(), 256)
-	if img.get_width() != w or img.get_height() != h:
-		img.resize(w, h, Image.INTERPOLATE_BILINEAR)
-	var out := Image.create(w, h, false, Image.FORMAT_L8)
-	for y in range(h):
-		for x in range(w):
-			var lum := img.get_pixel(x, y).get_luminance()
-			var ao := clampf(lerpf(min_ao, 1.0, pow(lum, 0.65)), 0.0, 1.0)
-			out.set_pixel(x, y, Color(ao, ao, ao, 1.0))
+	var w := int(ext["w"])
+	var h := int(ext["h"])
+	var heights := ext["heights"] as PackedFloat32Array
+	var total := w * h
+	var out_bytes := PackedByteArray()
+	out_bytes.resize(total)
+	var ao_span := 1.0 - min_ao
+	for i in range(total):
+		var lum := heights[i]
+		# Fast perceptual curve approximation avoiding costly pow() per pixel
+		var curved := sqrt(lum) * (0.85 + 0.15 * lum)
+		out_bytes[i] = clampi(int((min_ao + ao_span * curved) * 255.0), 0, 255)
+	var out := Image.create_from_data(w, h, false, Image.FORMAT_L8, out_bytes)
 	out.generate_mipmaps()
 	var atex := ImageTexture.create_from_image(out)
 	_ao_cache[key] = atex
@@ -89,15 +112,15 @@ static func get_asphalt_normal(strength: float = 2.6) -> Texture2D:
 	var key := "asphalt_norm_" + str(snappedf(strength, 0.1))
 	if _proc_tex_cache.has(key):
 		return _proc_tex_cache[key] as Texture2D
-	var w := 256
-	var h := 256
+	var w := 128
+	var h := 128
 	var heights := PackedFloat32Array()
 	heights.resize(w * h)
 	for y in range(h):
+		var row := y * w
+		var yc := y >> 2
 		for x in range(w):
-			var coarse := _hash2(x >> 2, y >> 2, 11) * 0.45
-			var fine := _hash2(x, y, 37) * 0.55
-			heights[y * w + x] = coarse + fine
+			heights[row + x] = _hash2(x >> 2, yc, 11) * 0.45 + _hash2(x, y, 37) * 0.55
 	var tex := _build_normal_from_heights(heights, w, h, strength)
 	_proc_tex_cache[key] = tex
 	return tex
@@ -107,18 +130,26 @@ static func get_wet_puddle_roughness() -> Texture2D:
 	var key := "wet_puddle_rough"
 	if _proc_tex_cache.has(key):
 		return _proc_tex_cache[key] as Texture2D
-	var w := 256
-	var h := 256
-	var img := Image.create(w, h, false, Image.FORMAT_L8)
+	var w := 128
+	var h := 128
+	var out_bytes := PackedByteArray()
+	out_bytes.resize(w * h)
+	var inv_w := TAU / float(w)
+	var inv_h := TAU / float(h)
+	var idx := 0
 	for y in range(h):
-		var v := float(y) / float(h) * TAU
+		var v := float(y) * inv_h
+		var sin_v3 := sin(v * 3.0)
+		var cos_v2 := cos(v * 2.0)
+		var yh := y >> 1
 		for x in range(w):
-			var u := float(x) / float(w) * TAU
-			var wave := 0.5 + 0.25 * sin(u * 2.0 + sin(v * 3.0)) + 0.25 * cos(v * 2.0 - cos(u * 2.0))
-			var grit := _hash2(x >> 1, y >> 1, 71) * 0.14
-			# Wet streaks (dark = glossy 0.08) vs damp asphalt (0.42)
+			var u := float(x) * inv_w
+			var wave := 0.5 + 0.25 * sin(u * 2.0 + sin_v3) + 0.25 * (cos_v2 * cos(cos(u * 2.0)) + sin(v * 2.0) * sin(cos(u * 2.0)))
+			var grit := _hash2(x >> 1, yh, 71) * 0.14
 			var rough := clampf(lerpf(0.06, 0.44, smoothstep(0.32, 0.72, wave)) + grit, 0.04, 0.60)
-			img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
+			out_bytes[idx] = clampi(int(rough * 255.0), 0, 255)
+			idx += 1
+	var img := Image.create_from_data(w, h, false, Image.FORMAT_L8, out_bytes)
 	img.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(img)
 	_proc_tex_cache[key] = tex
@@ -129,17 +160,18 @@ static func get_sand_ripple_normal() -> Texture2D:
 	var key := "sand_ripple_norm"
 	if _proc_tex_cache.has(key):
 		return _proc_tex_cache[key] as Texture2D
-	var w := 256
-	var h := 256
+	var w := 128
+	var h := 128
 	var heights := PackedFloat32Array()
 	heights.resize(w * h)
+	var inv_w := TAU / float(w)
+	var inv_h := TAU / float(h)
 	for y in range(h):
-		var v := float(y) / float(h) * TAU
+		var v7 := float(y) * inv_h * 7.0
+		var row := y * w
 		for x in range(w):
-			var u := float(x) / float(w) * TAU
-			var ripple := 0.5 + 0.35 * sin(v * 7.0 + sin(u * 2.0) * 1.4)
-			var grain := _hash2(x, y, 93) * 0.18
-			heights[y * w + x] = ripple + grain
+			var u := float(x) * inv_w
+			heights[row + x] = 0.5 + 0.35 * sin(v7 + sin(u * 2.0) * 1.4) + _hash2(x, y, 93) * 0.18
 	var tex := _build_normal_from_heights(heights, w, h, 2.0)
 	_proc_tex_cache[key] = tex
 	return tex
@@ -149,17 +181,20 @@ static func get_snow_sparkle_normal() -> Texture2D:
 	var key := "snow_sparkle_norm"
 	if _proc_tex_cache.has(key):
 		return _proc_tex_cache[key] as Texture2D
-	var w := 256
-	var h := 256
+	var w := 128
+	var h := 128
 	var heights := PackedFloat32Array()
 	heights.resize(w * h)
+	var inv_w := TAU / float(w)
+	var inv_h := TAU / float(h)
 	for y in range(h):
-		var v := float(y) / float(h) * TAU
+		var v := float(y) * inv_h
+		var cos_v5 := 0.15 * cos(v * 5.0)
+		var v2 := v * 2.0
+		var row := y * w
 		for x in range(w):
-			var u := float(x) / float(w) * TAU
-			var drift := 0.5 + 0.30 * sin(u * 3.0 + v * 2.0) + 0.15 * cos(v * 5.0)
-			var crystal := _hash2(x, y, 131) * 0.22
-			heights[y * w + x] = drift + crystal
+			var u := float(x) * inv_w
+			heights[row + x] = 0.5 + 0.30 * sin(u * 3.0 + v2) + cos_v5 + _hash2(x, y, 131) * 0.22
 	var tex := _build_normal_from_heights(heights, w, h, 1.8)
 	_proc_tex_cache[key] = tex
 	return tex
@@ -169,16 +204,20 @@ static func get_tire_tread_normal() -> Texture2D:
 	var key := "tire_tread_norm"
 	if _proc_tex_cache.has(key):
 		return _proc_tex_cache[key] as Texture2D
-	var w := 128
-	var h := 128
+	var w := 96
+	var h := 96
 	var heights := PackedFloat32Array()
 	heights.resize(w * h)
+	var inv_w := 1.0 / float(w)
+	var inv_h := 1.0 / float(h)
 	for y in range(h):
+		var yn := float(y) * inv_h * 6.0
+		var row := y * w
 		for x in range(w):
-			var groove_u := absf(sin(float(x) / float(w) * PI * 16.0))
-			var groove_v := absf(sin((float(y) / float(h) * 6.0 + float(x) / float(w) * 2.0) * PI))
-			var rubber := _hash2(x, y, 55) * 0.12
-			heights[y * w + x] = groove_u * 0.45 + groove_v * 0.45 + rubber
+			var xn := float(x) * inv_w
+			var groove_u := absf(sin(xn * PI * 16.0))
+			var groove_v := absf(sin((yn + xn * 2.0) * PI))
+			heights[row + x] = groove_u * 0.45 + groove_v * 0.45 + _hash2(x, y, 55) * 0.12
 	var tex := _build_normal_from_heights(heights, w, h, 2.4)
 	_proc_tex_cache[key] = tex
 	return tex
@@ -193,10 +232,11 @@ static func get_carbon_weave_normal() -> Texture2D:
 	var heights := PackedFloat32Array()
 	heights.resize(w * h)
 	for y in range(h):
+		var row := y * w
+		var y2 := y >> 2
 		for x in range(w):
-			var checker := ((x >> 2) + (y >> 2)) & 1
-			var weave := sin(float(x if checker == 0 else y) * 0.785) * 0.45 + 0.5
-			heights[y * w + x] = weave
+			var checker := ((x >> 2) + y2) & 1
+			heights[row + x] = sin(float(x if checker == 0 else y) * 0.785) * 0.45 + 0.5
 	var tex := _build_normal_from_heights(heights, w, h, 1.6)
 	_proc_tex_cache[key] = tex
 	return tex
@@ -206,17 +246,27 @@ static func get_contact_ao_texture() -> Texture2D:
 	var key := "contact_ao_radial"
 	if _proc_tex_cache.has(key):
 		return _proc_tex_cache[key] as Texture2D
-	var w := 128
-	var h := 128
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var w := 96
+	var h := 96
+	var out_bytes := PackedByteArray()
+	out_bytes.resize(w * h * 4)
+	var inv_w := 2.0 / float(w)
+	var inv_h := 2.0 / float(h)
+	var idx := 0
 	for y in range(h):
-		var dy := (float(y) + 0.5) / float(h) * 2.0 - 1.0
+		var dy := (float(y) + 0.5) * inv_h - 1.0
+		var dy2 := dy * dy
 		for x in range(w):
-			var dx := (float(x) + 0.5) / float(w) * 2.0 - 1.0
-			var r := sqrt(dx * dx + dy * dy)
+			var dx := (float(x) + 0.5) * inv_w - 1.0
+			var r := sqrt(dx * dx + dy2)
 			var alpha := clampf(1.0 - smoothstep(0.18, 0.96, r), 0.0, 1.0)
-			alpha = pow(alpha, 1.45) * 0.62
-			img.set_pixel(x, y, Color(0.02, 0.02, 0.04, alpha))
+			alpha = alpha * sqrt(alpha) * 0.62
+			out_bytes[idx] = 5
+			out_bytes[idx + 1] = 5
+			out_bytes[idx + 2] = 10
+			out_bytes[idx + 3] = clampi(int(alpha * 255.0), 0, 255)
+			idx += 4
+	var img := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, out_bytes)
 	img.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(img)
 	_proc_tex_cache[key] = tex

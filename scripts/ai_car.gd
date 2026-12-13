@@ -34,6 +34,12 @@ var _squash_vel: Vector3 = Vector3.ZERO
 var _car_id: String = "comet_mini"
 var _team_marker: MeshInstance3D = null
 var _smoothed_normal: Vector3 = Vector3.UP
+var _ray_query: PhysicsRayQueryParameters3D = null
+var _self_exclude: Array[RID] = []
+var _ai_peers: Array = []
+var _peer_refresh_cd: float = 0.0
+var _idle_phase: float = randf() * TAU
+var _idle_t: float = 0.0
 
 
 func setup_racer(car_id: String, path_pts: Array[Vector3], start_idx: int, offset_x: float, speed_val: float, p_team: int = 1) -> void:
@@ -149,15 +155,17 @@ func set_in_slow_zone(entering: bool) -> void:
 func _sample_road_surface(pos: Vector3, fallback_y: float) -> Dictionary:
 	var space := get_world_3d().direct_space_state
 	if space:
-		var q := PhysicsRayQueryParameters3D.create(
-			pos + Vector3.UP * 4.5,
-			pos - Vector3.UP * 10.0,
-			1
-		)
-		q.exclude = [get_rid()]
-		q.collide_with_areas = false
-		q.collide_with_bodies = true
-		var hit := space.intersect_ray(q)
+		if _ray_query == null:
+			_ray_query = PhysicsRayQueryParameters3D.new()
+			_ray_query.collision_mask = 1
+			_ray_query.collide_with_areas = false
+			_ray_query.collide_with_bodies = true
+			if _self_exclude.is_empty():
+				_self_exclude.append(get_rid())
+			_ray_query.exclude = _self_exclude
+		_ray_query.from = pos + Vector3.UP * 4.5
+		_ray_query.to = pos - Vector3.UP * 10.0
+		var hit := space.intersect_ray(_ray_query)
 		if not hit.is_empty():
 			var nrm: Vector3 = hit["normal"]
 			if nrm.y > 0.35:
@@ -166,12 +174,20 @@ func _sample_road_surface(pos: Vector3, fallback_y: float) -> Dictionary:
 
 
 func _physics_process(delta: float) -> void:
+	_idle_t += delta
 	var f := (Vector3.ONE - _squash) * 140.0 - _squash_vel * 12.0
 	_squash_vel += f * delta
 	_squash += _squash_vel * delta
 	body_pivot.scale = _squash
 
-	if not race_active or is_eliminated:
+	if not race_active:
+		# Eager idle engine hum while waiting on starting grid
+		body_pivot.position.y = sin(_idle_t * 24.0 + _idle_phase) * 0.005
+		body_pivot.rotation.z = sin(_idle_t * 18.0 + _idle_phase) * 0.006
+		return
+	body_pivot.position.y = 0.0
+	body_pivot.rotation.z = 0.0
+	if is_eliminated:
 		return
 
 	if _spin_timer > 0.0:
@@ -233,13 +249,18 @@ func _physics_process(delta: float) -> void:
 	_knockback_vel = _knockback_vel.lerp(Vector3.ZERO, delta * 5.5)
 
 	# AI-to-AI rear/side bump momentum transfer: rear car knocks front car aside instead of stalling
-	for other in get_tree().get_nodes_in_group("ai_car"):
-		if other == self or not (other is Node3D):
+	_peer_refresh_cd -= delta
+	if _peer_refresh_cd <= 0.0 or _ai_peers.is_empty():
+		_peer_refresh_cd = 1.0
+		_ai_peers = get_tree().get_nodes_in_group("ai_car")
+	for other in _ai_peers:
+		if other == self or not (other is Node3D) or not is_instance_valid(other):
 			continue
 		var diff := (other as Node3D).global_position - global_position
 		diff.y = 0.0
-		var dist := diff.length()
-		if dist > 0.05 and dist < 2.35:
+		var dist_sq := diff.length_squared()
+		if dist_sq > 0.0025 and dist_sq < 5.5225:
+			var dist := sqrt(dist_sq)
 			var dir_to_other := diff / dist
 			if move_dir.dot(dir_to_other) > 0.35 and other.has_method("apply_ram_impulse"):
 				other.apply_ram_impulse(target_vel, global_position)
@@ -269,11 +290,11 @@ func _physics_process(delta: float) -> void:
 			global_position.y = minf(next_y, ground_y + 1.65)
 	else:
 		_bounce_vel_y = 0.0
-		global_position.y = lerpf(global_position.y, ground_y, clampf(delta * 16.0, 0.0, 1.0))
+		global_position.y = lerpf(global_position.y, ground_y, 1.0 - exp(-16.0 * delta))
 
 	# Smoothly align pitch/roll with the road slope while staying upright
 	var stable_up := road_normal.lerp(Vector3.UP, 0.45).normalized()
-	_smoothed_normal = _smoothed_normal.lerp(stable_up, clampf(delta * 10.0, 0.0, 1.0)).normalized()
+	_smoothed_normal = _smoothed_normal.lerp(stable_up, 1.0 - exp(-10.0 * delta)).normalized()
 	var look_dir := Vector3(move_dir.x, 0.0, move_dir.z)
 	if look_dir.length_squared() > 0.01:
 		var fwd_n := look_dir.normalized()
@@ -282,7 +303,7 @@ func _physics_process(delta: float) -> void:
 			right_n = right_n.normalized()
 			var slope_fwd := _smoothed_normal.cross(right_n).normalized()
 			var target_basis := Basis(right_n, _smoothed_normal, -slope_fwd).orthonormalized()
-			global_transform.basis = global_transform.basis.slerp(target_basis, clampf(delta * 7.5, 0.0, 1.0)).orthonormalized()
+			global_transform.basis = global_transform.basis.slerp(target_basis, 1.0 - exp(-7.5 * delta)).orthonormalized()
 
 	_wheel_spin -= (spd / 0.40) * delta
 	for w in wheels:

@@ -7,8 +7,12 @@ extends RefCounted
 ## race_controller after the main environment builder.
 
 static var _mats: Dictionary = {}
+static var _meshes: Dictionary = {}
 static var _n: int = 0
 static var _rng := RandomNumberGenerator.new()
+static var _batch_mode: bool = false
+static var _cur_holder_xf: Transform3D = Transform3D.IDENTITY
+static var _batches: Dictionary = {} # key -> {"mesh": Mesh, "mat": Material, "xforms": Array[Transform3D]}
 
 
 static func _mat(key: String, c: Color, rough: float = 0.85, glow: float = 0.0) -> StandardMaterial3D:
@@ -26,6 +30,16 @@ static func _mat(key: String, c: Color, rough: float = 0.85, glow: float = 0.0) 
 
 
 static func _add(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO, scl: Vector3 = Vector3.ONE) -> MeshInstance3D:
+	if _batch_mode:
+		var rot_rad := Vector3(deg_to_rad(rot.x), deg_to_rad(rot.y), deg_to_rad(rot.z))
+		var local_xf := Transform3D(Basis.from_euler(rot_rad).scaled_local(scl), pos)
+		var world_xf := _cur_holder_xf * local_xf
+		var key := "%d_%d" % [mesh.get_rid().get_id(), mat.get_rid().get_id() if mat != null else 0]
+		if not _batches.has(key):
+			var arr: Array[Transform3D] = []
+			_batches[key] = {"mesh": mesh, "mat": mat, "xforms": arr}
+		(_batches[key]["xforms"] as Array[Transform3D]).append(world_xf)
+		return null
 	_n += 1
 	var mi := MeshInstance3D.new()
 	mi.name = "Detail%d" % _n
@@ -35,45 +49,72 @@ static func _add(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material, rot: V
 	mi.scale = scl
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 155.0
 	parent.add_child(mi)
 	return mi
 
 
 static func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> void:
-	var m := BoxMesh.new()
-	m.size = size
-	_add(parent, m, pos, mat, rot)
+	var m := _meshes.get("unit_box") as BoxMesh
+	if m == null:
+		m = BoxMesh.new()
+		m.size = Vector3.ONE
+		_meshes["unit_box"] = m
+	_add(parent, m, pos, mat, rot, size)
 
 
 static func _sph(parent: Node3D, r: float, pos: Vector3, mat: Material, scl: Vector3 = Vector3.ONE) -> void:
-	var m := SphereMesh.new()
-	m.radius = r
-	m.height = r * 2.0
-	m.radial_segments = 14
-	m.rings = 10
-	_add(parent, m, pos, mat, Vector3.ZERO, scl)
+	var m := _meshes.get("unit_sph") as SphereMesh
+	if m == null:
+		m = SphereMesh.new()
+		m.radius = 1.0
+		m.height = 2.0
+		m.radial_segments = 12
+		m.rings = 8
+		_meshes["unit_sph"] = m
+	_add(parent, m, pos, mat, Vector3.ZERO, scl * r)
 
 
-static func _cyl(parent: Node3D, rt: float, rb: float, h: float, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO, sides: int = 14) -> void:
-	var m := CylinderMesh.new()
-	m.top_radius = rt
-	m.bottom_radius = rb
-	m.height = h
-	m.radial_segments = sides
-	_add(parent, m, pos, mat, rot)
+static func _cyl(parent: Node3D, rt: float, rb: float, h: float, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO, sides: int = 12) -> void:
+	var eff_sides := mini(sides, 12)
+	var ratio := snappedf(rt / maxf(rb, 0.001), 0.05) if rb > 0.001 else 1.0
+	var k := "cyl_%.2f_%d" % [ratio, eff_sides]
+	var m := _meshes.get(k) as CylinderMesh
+	if m == null:
+		m = CylinderMesh.new()
+		m.top_radius = ratio
+		m.bottom_radius = 1.0
+		m.height = 1.0
+		m.radial_segments = eff_sides
+		_meshes[k] = m
+	var base_r := maxf(rb, 0.001)
+	_add(parent, m, pos, mat, rot, Vector3(base_r, h, base_r))
 
 
 static func _cone(parent: Node3D, r: float, h: float, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> void:
-	_cyl(parent, 0.01, r, h, pos, mat, rot)
+	var m := _meshes.get("unit_cone") as CylinderMesh
+	if m == null:
+		m = CylinderMesh.new()
+		m.top_radius = 0.01
+		m.bottom_radius = 1.0
+		m.height = 1.0
+		m.radial_segments = 10
+		_meshes["unit_cone"] = m
+	_add(parent, m, pos, mat, rot, Vector3(r, h, r))
 
 
 static func _torus(parent: Node3D, inner: float, outer: float, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> void:
-	var m := TorusMesh.new()
-	m.inner_radius = inner
-	m.outer_radius = outer
-	m.rings = 20
-	m.ring_segments = 8
-	_add(parent, m, pos, mat, rot)
+	var ir := snappedf(inner / maxf(outer, 0.01), 0.05)
+	var k := "tor_%.2f" % ir
+	var m := _meshes.get(k) as TorusMesh
+	if m == null:
+		m = TorusMesh.new()
+		m.inner_radius = ir
+		m.outer_radius = 1.0
+		m.rings = 16
+		m.ring_segments = 8
+		_meshes[k] = m
+	_add(parent, m, pos, mat, rot, Vector3.ONE * outer)
 
 
 static func apply(track_holder: Node3D, track_id: String, road_pts: Array[Vector3]) -> void:
@@ -92,6 +133,10 @@ static func apply(track_holder: Node3D, track_id: String, road_pts: Array[Vector
 	var root := Node3D.new()
 	root.name = "DetailPass_" + track_id
 	track_holder.add_child(root)
+
+	_batches.clear()
+	_batch_mode = true
+	var dummy_holder := Node3D.new()
 	var step := maxi(3, road_pts.size() / 26)
 	var variant := 0
 	for i in range(2, road_pts.size() - 2, step):
@@ -102,17 +147,44 @@ static func apply(track_holder: Node3D, track_id: String, road_pts: Array[Vector
 			continue
 		tangent = tangent.normalized()
 		var side := Vector3(-tangent.z, 0, tangent.x)
-		var dir := 1.0 if (variant % 2 == 0) else -1.0
-		var offset := _rng.randf_range(8.5, 13.5)
-		var pos := p + side * dir * offset
-		pos.y = p.y - 0.15
-		var holder := Node3D.new()
-		holder.position = pos
-		holder.rotation.y = atan2(tangent.x, tangent.z) + _rng.randf_range(-0.4, 0.4)
-		root.add_child(holder)
-		_build_prop(holder, track_id, variant)
+		var dir := 1.0 if (variant % 2 == 0 or _rng.randf() < 0.22) else -1.0
+		var offset := _rng.randf_range(8.6, 14.4)
+		var along := _rng.randf_range(-1.8, 1.8)
+		var pos := p + side * dir * offset + tangent * along
+		pos.y = p.y - _rng.randf_range(0.12, 0.22)
+		var yaw := atan2(tangent.x, tangent.z) + _rng.randf_range(-0.65, 0.65)
+		var lean_x := _rng.randf_range(-0.055, 0.055)
+		var lean_z := _rng.randf_range(-0.055, 0.055)
+		var base_s := _rng.randf_range(0.88, 1.15)
+		var asym := Vector3(base_s * _rng.randf_range(0.94, 1.06), base_s * _rng.randf_range(0.93, 1.08), base_s * _rng.randf_range(0.94, 1.06))
+		_cur_holder_xf = Transform3D(Basis.from_euler(Vector3(lean_x, yaw, lean_z)).scaled_local(asym), pos)
+		_build_prop(dummy_holder, track_id, variant)
 		variant += 1
-	print("[DetailPass] ", track_id, " props=", variant)
+	dummy_holder.free()
+	_batch_mode = false
+
+	var batch_idx := 0
+	for b in _batches.values():
+		var xfs: Array[Transform3D] = b["xforms"]
+		if xfs.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = b["mesh"] as Mesh
+		mm.instance_count = xfs.size()
+		for xi in range(xfs.size()):
+			mm.set_instance_transform(xi, xfs[xi])
+		var mmi := MultiMeshInstance3D.new()
+		batch_idx += 1
+		mmi.name = "DetailBatch%d" % batch_idx
+		mmi.multimesh = mm
+		if b["mat"] != null:
+			mmi.material_override = b["mat"] as Material
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = 155.0
+		root.add_child(mmi)
+	_batches.clear()
+	print("[DetailPass] ", track_id, " props=", variant, " batches=", batch_idx)
 
 
 static func _build_prop(h: Node3D, track_id: String, v: int) -> void:
@@ -380,8 +452,11 @@ static func _kitchen(h: Node3D, v: int) -> void:
 		2: # tomato + cheese wedge
 			_sph(h, 0.72, Vector3(-0.55, 0.68, 0), _mat("tomato", Color(0.92, 0.16, 0.12), 0.3), Vector3(1, 0.92, 1))
 			_cone(h, 0.3, 0.35, Vector3(-0.55, 1.42, 0), _mat("leaf", Color(0.16, 0.55, 0.22)), Vector3(180, 0, 0))
-			var prism_mesh := PrismMesh.new()
-			prism_mesh.size = Vector3(1.25, 0.85, 1.15)
+			var prism_mesh := _meshes.get("cheese_prism") as PrismMesh
+			if prism_mesh == null:
+				prism_mesh = PrismMesh.new()
+				prism_mesh.size = Vector3(1.25, 0.85, 1.15)
+				_meshes["cheese_prism"] = prism_mesh
 			_add(h, prism_mesh, Vector3(0.85, 0.43, 0.25), _mat("cheese", Color(1.0, 0.78, 0.18), 0.5), Vector3(0, -24, 0))
 			for p in [Vector3(0.6, 0.55, -0.28), Vector3(1.05, 0.35, -0.2), Vector3(0.85, 0.72, 0.05)]:
 				_sph(h, 0.14, p, _mat("cheeseHole", Color(0.9, 0.62, 0.1), 0.6), Vector3(1, 1, 0.4))

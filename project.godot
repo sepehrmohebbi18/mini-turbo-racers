@@ -122,7 +122,7 @@ mobile_ready=true
 
 textures/canvas_textures/default_texture_filter=2
 renderer/rendering_method="gl_compatibility"
-lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/size=1024
 anti_aliasing/quality/msaa_3d=1
-lights_and_shadows/positional_shadow/atlas_size=2048
-lights_and_shadows/directional_shadow/soft_shadow_filter_mode=3
+lights_and_shadows/positional_shadow/atlas_size=1024
+lights_and_shadows/directional_shadow/soft_shadow_filter_mode=1

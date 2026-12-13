@@ -29,7 +29,8 @@ extends Control
 @onready var capsule_result: Label = $CapsuleModal/Center/Panel/VBox/CapsuleResult
 @onready var capsule_close_btn: Button = $CapsuleModal/Center/Panel/VBox/CloseBtn
 
-var _active_tab: String = "cars" # "cars", "upgrades", "abilities"
+var _active_tab: String = "cars" # "cars", "upgrades", "abilities", "coins"
+var tab_coins_btn: Button = null
 var _filter_arch: String = "ALL"
 var _preview_car_id: String = "turbo_zip"
 var _feedback_panel: PanelContainer = null
@@ -84,6 +85,14 @@ func _ready() -> void:
 		get_tree().change_scene_to_file("res://scenes/track_select.tscn")
 	)
 	equip_action_btn.pressed.connect(_on_equip_or_buy_preview_car)
+
+	tab_coins_btn = Button.new()
+	tab_coins_btn.text = "COINS"
+	tab_coins_btn.icon = UITheme.get_icon("res://assets/icons/ui/coin.png")
+	tab_coins_btn.expand_icon = true
+	tab_coins_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_abilities_btn.get_parent().add_child(tab_coins_btn)
+	tab_coins_btn.pressed.connect(func(): _switch_tab("coins"))
 
 	tab_cars_btn.pressed.connect(func(): _switch_tab("cars"))
 	tab_upgrades_btn.pressed.connect(func(): _switch_tab("upgrades"))
@@ -201,7 +210,7 @@ func _refresh_car_preview() -> void:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
 
-		row.add_child(UITheme.make_icon_rect(str(sd[3]), Vector2(20, 20)))
+		row.add_child(UITheme.make_icon_badge(str(sd[3]), 20, Color(0.06, 0.10, 0.22, 0.85), Color(0.55, 0.78, 1.0, 0.85)))
 
 		var lbl := Label.new()
 		lbl.text = str(sd[0])
@@ -271,6 +280,8 @@ func _refresh_tab_content() -> void:
 	UITheme.apply_button_variant(tab_cars_btn, "gold" if _active_tab == "cars" else "slate", 12)
 	UITheme.apply_button_variant(tab_upgrades_btn, "gold" if _active_tab == "upgrades" else "slate", 12)
 	UITheme.apply_button_variant(tab_abilities_btn, "gold" if _active_tab == "abilities" else "slate", 12)
+	if tab_coins_btn:
+		UITheme.apply_button_variant(tab_coins_btn, "gold" if _active_tab == "coins" else "slate", 12)
 
 	match _active_tab:
 		"cars":
@@ -279,6 +290,11 @@ func _refresh_tab_content() -> void:
 			_build_upgrades_tab()
 		"abilities":
 			_build_abilities_tab()
+		"coins":
+			var shop: VBoxContainer = preload("res://scripts/coin_shop.gd").new()
+			shop.coins_changed.connect(func() -> void:
+				coin_label.text = "%d" % GameState.coins)
+			tab_scroll_vbox.add_child(shop)
 
 
 func _make_mini_stat_bar(label_txt: String, val: int, fill_col: Color) -> HBoxContainer:
@@ -428,7 +444,7 @@ func _build_cars_and_capsule_tab() -> void:
 		# Framed stylized car illustration showcase
 		var thumb_frame := PanelContainer.new()
 		thumb_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		thumb_frame.custom_minimum_size = Vector2(0, 86)
+		thumb_frame.custom_minimum_size = Vector2(0, 98)
 		thumb_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var accent_col := Color.from_string(str(c.get("accent", "#FFD426")), Color(0.45, 0.82, 1.0))
 		thumb_frame.add_theme_stylebox_override("panel", UITheme.make_badge_style(body_col.darkened(0.60), accent_col.lerp(Color(1, 1, 1), 0.25), 8, 2, 2))

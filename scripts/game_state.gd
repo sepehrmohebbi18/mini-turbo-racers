@@ -26,10 +26,10 @@ var shop_items: Array[ShopItemDefinition] = []
 
 ## Player Progression State
 var coins: int = 500
-var selected_car_id: String = "turbo_zip"
+var selected_car_id: String = "flash_buggy"
 var selected_track_id: String = "forest"
 var game_mode: String = "race_solo" # "race_solo", "race_coop", "race_2v2", "time_trial", "sumo", "boss_finale"
-var unlocked_cars: Array[String] = ["turbo_zip"]
+var unlocked_cars: Array[String] = ["flash_buggy"]
 var car_upgrades: Dictionary = {} # car_id -> {"engine":1,"tires":1,"suspension":1,"armor":1}
 var unlocked_paints: Array[String] = ["default"]
 var unlocked_toppers: Array[String] = ["none"]
@@ -166,8 +166,8 @@ func _hydrate_profile(raw: Dictionary) -> void:
 		unlocked_cars.clear()
 		for id in raw["unlocked_cars"]:
 			unlocked_cars.append(str(id))
-		if not unlocked_cars.has("turbo_zip"):
-			unlocked_cars.append("turbo_zip")
+		if not unlocked_cars.has("flash_buggy"):
+			unlocked_cars.append("flash_buggy")
 	if raw.get("car_upgrades") is Dictionary:
 		car_upgrades = raw["car_upgrades"].duplicate(true)
 	if raw.get("unlocked_paints") is Array:

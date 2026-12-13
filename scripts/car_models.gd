@@ -11,53 +11,46 @@ var _root: Node3D
 var _m: Dictionary = {}
 var _n: int = 0
 
-static var _shared_mats: Dictionary = {}
-static var _mat_set_cache: Dictionary = {}
-static var _mesh_cache: Dictionary = {}
-
-
-static func _init_shared_mats() -> void:
-	if not _shared_mats.is_empty():
-		return
-	_shared_mats["glass"] = _glass()
-	_shared_mats["trim"] = _mat(Color(0.09, 0.10, 0.13), 0.42, 0.18)
-	_shared_mats["black"] = _mat(Color(0.05, 0.05, 0.07), 0.55, 0.05)
-	_shared_mats["tire"] = _mat(Color(0.075, 0.08, 0.09), 0.8, 0.0)
-	_shared_mats["chrome"] = _mat(Color(0.90, 0.93, 0.98), 0.08, 0.94)
-	_shared_mats["white"] = _paint(Color(0.96, 0.96, 0.98), 0.15)
-	_shared_mats["cream"] = _paint(Color(0.98, 0.94, 0.85), 0.1)
-	_shared_mats["wood"] = _mat(Color(0.55, 0.36, 0.18), 0.8, 0.0)
-	_shared_mats["brown"] = _mat(Color(0.36, 0.24, 0.14), 0.85, 0.0)
-	_shared_mats["head"] = _glow(Color(1.0, 0.95, 0.82), 2.1)
-	_shared_mats["tail"] = _glow(Color(1.0, 0.08, 0.06), 1.85)
-	_shared_mats["glow_green"] = _glow(Color(0.1, 1.0, 0.45), 2.6)
-	_shared_mats["glow_cyan"] = _glow(Color(0.2, 0.95, 1.0), 2.6)
-	_shared_mats["gold"] = _mat(Color(1.0, 0.8, 0.14), 0.16, 0.78)
-
 
 static func make_materials(car_data: Dictionary, paint_override: String = "default") -> Dictionary:
-	_init_shared_mats()
 	var body_hex := str(car_data.get("body", "#F0242E"))
 	if paint_override != "default" and paint_override != "":
 		for p in GameState.cosmetics_catalog.get("paints", []):
 			if str(p["id"]) == paint_override and str(p.get("color", "")) != "":
 				body_hex = str(p["color"])
 				break
-	var cache_key := "%s|%s|%s|%s" % [body_hex, str(car_data.get("accent", "#FFC714")), str(car_data.get("wheel", "#FFE040")), paint_override]
-	if _mat_set_cache.has(cache_key):
-		return _mat_set_cache[cache_key] as Dictionary
-
 	var body_col := Color.from_string(body_hex, Color(0.94, 0.14, 0.18))
 	var accent_col := Color.from_string(str(car_data.get("accent", "#FFC714")), Color(1.0, 0.78, 0.08))
 	var wheel_col := Color.from_string(str(car_data.get("wheel", "#FFE040")), Color(1.0, 0.85, 0.2))
 
-	var m: Dictionary = _shared_mats.duplicate()
-	m["body"] = _paint(body_col, 0.65 if paint_override == "gold_trophy" else 0.32)
+	var m: Dictionary = {}
+	m["body"] = _paint(body_col, 0.32)
 	m["accent"] = _paint(accent_col, 0.24)
 	m["wheel"] = _paint(wheel_col, 0.5)
+	m["glass"] = _glass()
+	m["trim"] = _mat(Color(0.09, 0.10, 0.13), 0.42, 0.18)
+	m["black"] = _mat(Color(0.05, 0.05, 0.07), 0.55, 0.05)
+	m["tire"] = _mat(Color(0.075, 0.08, 0.09), 0.8, 0.0)
+	m["chrome"] = _mat(Color(0.90, 0.93, 0.98), 0.08, 0.94)
+	m["white"] = _paint(Color(0.96, 0.96, 0.98), 0.15)
+	m["cream"] = _paint(Color(0.98, 0.94, 0.85), 0.1)
+	m["wood"] = _mat(Color(0.55, 0.36, 0.18), 0.8, 0.0)
+	m["brown"] = _mat(Color(0.36, 0.24, 0.14), 0.85, 0.0)
+	m["head"] = _glow(Color(1.0, 0.95, 0.82), 2.1)
+	m["tail"] = _glow(Color(1.0, 0.08, 0.06), 1.85)
 	m["glow_accent"] = _glow(accent_col, 2.4)
 	m["glow_wheel"] = _glow(wheel_col, 2.4)
-	_mat_set_cache[cache_key] = m
+	m["glow_green"] = _glow(Color(0.1, 1.0, 0.45), 2.6)
+	m["glow_cyan"] = _glow(Color(0.2, 0.95, 1.0), 2.6)
+	m["gold"] = _mat(Color(1.0, 0.8, 0.14), 0.16, 0.78)
+	m["glass_light"] = _mat(Color(0.55, 0.78, 0.92), 0.05, 0.35)
+	m["body_dark"] = _paint(body_col.darkened(0.28), 0.3)
+	m["body_light"] = _paint(body_col.lightened(0.22), 0.3)
+	m["accent_dark"] = _paint(accent_col.darkened(0.25), 0.24)
+	m["steel"] = _mat(Color(0.55, 0.60, 0.66), 0.35, 0.8)
+	m["dark_steel"] = _mat(Color(0.22, 0.25, 0.30), 0.45, 0.65)
+	m["mud"] = _mat(Color(0.32, 0.20, 0.10), 0.95, 0.0)
+	m["pink_soft"] = _paint(Color(0.98, 0.55, 0.72), 0.1)
 	return m
 
 
@@ -140,6 +133,7 @@ static func build(car_data: Dictionary, mats: Dictionary = {}) -> Dictionary:
 		"popup_van": b._popup_van(); wheel_scale = 0.9
 		"jester_zip": b._jester_zip()
 		_: b._turbo_zip()
+	b._refine(id)
 	return {"root": b._root, "wheel_style": wheel_style, "wheel_scale": wheel_scale}
 
 
@@ -178,9 +172,10 @@ static func build_wheel(style: String, mats: Dictionary) -> Node3D:
 			b.cyl("TrimHub", 0.09, 0.09, 0.42, Vector3.ZERO, "trim", Vector3(0, 0, 90))
 		_:
 			b.cyl("TireMain", 0.40, 0.40, 0.30, Vector3.ZERO, "tire", Vector3(0, 0, 90))
-			b.cyl("AccentRim", 0.24, 0.24, 0.32, Vector3.ZERO, "wheel", Vector3(0, 0, 90))
-			for i in 3:
-				b.box("AccentSpoke", Vector3(0.34, 0.44, 0.09), Vector3.ZERO, "wheel", Vector3(float(i) * 60.0, 0, 0))
+			b.cyl("TrimRimWell", 0.27, 0.27, 0.31, Vector3.ZERO, "trim", Vector3(0, 0, 90))
+			for i in 5:
+				b.box("AccentSpoke", Vector3(0.34, 0.46, 0.10), Vector3.ZERO, "wheel", Vector3(float(i) * 36.0, 0, 0))
+			b.torus("AccentRimLip", 0.24, 0.29, Vector3.ZERO, "wheel", Vector3(0, 90, 0))
 			b.cyl("ChromeHub", 0.09, 0.09, 0.36, Vector3.ZERO, "chrome", Vector3(0, 0, 90))
 	return b._root
 
@@ -197,87 +192,59 @@ func _add(mesh: Mesh, name: String, pos: Vector3, mat_key: String, rot: Vector3,
 	mi.scale = scl
 	if _m.has(mat_key):
 		mi.material_override = _m[mat_key]
-	if mat_key in ["head", "tail", "glow_accent", "glow_wheel", "glow_green", "glow_cyan", "glass", "chrome", "trim"] or name.begins_with("TireTread") or name.begins_with("AccentSpoke") or name.begins_with("Stripe") or name.begins_with("Rim"):
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_root.add_child(mi)
 	return mi
 
 
 func box(name: String, size: Vector3, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var k := "b_%.3f_%.3f_%.3f" % [size.x, size.y, size.z]
-	var m := _mesh_cache.get(k) as BoxMesh
-	if m == null:
-		m = BoxMesh.new()
-		m.size = size
-		_mesh_cache[k] = m
+	var m := BoxMesh.new()
+	m.size = size
 	return _add(m, name, pos, mat_key, rot, Vector3.ONE)
 
 
 func sph(name: String, r: float, pos: Vector3, mat_key: String, scl: Vector3 = Vector3.ONE, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var k := "s_%.3f" % r
-	var m := _mesh_cache.get(k) as SphereMesh
-	if m == null:
-		m = SphereMesh.new()
-		m.radius = r
-		m.height = r * 2.0
-		m.radial_segments = 16
-		m.rings = 10
-		_mesh_cache[k] = m
+	var m := SphereMesh.new()
+	m.radius = r
+	m.height = r * 2.0
+	m.radial_segments = 32
+	m.rings = 20
 	return _add(m, name, pos, mat_key, rot, scl)
 
 
-func cyl(name: String, rt: float, rb: float, h: float, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO, sides: int = 16) -> MeshInstance3D:
-	var eff_sides := mini(sides, 16)
-	var k := "c_%.3f_%.3f_%.3f_%d" % [rt, rb, h, eff_sides]
-	var m := _mesh_cache.get(k) as CylinderMesh
-	if m == null:
-		m = CylinderMesh.new()
-		m.top_radius = rt
-		m.bottom_radius = rb
-		m.height = h
-		m.radial_segments = eff_sides
-		_mesh_cache[k] = m
+func cyl(name: String, rt: float, rb: float, h: float, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO, sides: int = 24) -> MeshInstance3D:
+	var m := CylinderMesh.new()
+	m.top_radius = rt
+	m.bottom_radius = rb
+	m.height = h
+	m.radial_segments = sides
 	return _add(m, name, pos, mat_key, rot, Vector3.ONE)
 
 
 func cone(name: String, r: float, h: float, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	return cyl(name, 0.001, r, h, pos, mat_key, rot, 14)
+	return cyl(name, 0.001, r, h, pos, mat_key, rot)
 
 
 func prism(name: String, size: Vector3, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var k := "p_%.3f_%.3f_%.3f" % [size.x, size.y, size.z]
-	var m := _mesh_cache.get(k) as PrismMesh
-	if m == null:
-		m = PrismMesh.new()
-		m.size = size
-		m.left_to_right = 0.5
-		_mesh_cache[k] = m
+	var m := PrismMesh.new()
+	m.size = size
+	m.left_to_right = 0.5
 	return _add(m, name, pos, mat_key, rot, Vector3.ONE)
 
 
 func torus(name: String, inner: float, outer: float, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var k := "t_%.3f_%.3f" % [inner, outer]
-	var m := _mesh_cache.get(k) as TorusMesh
-	if m == null:
-		m = TorusMesh.new()
-		m.inner_radius = inner
-		m.outer_radius = outer
-		m.rings = 20
-		m.ring_segments = 10
-		_mesh_cache[k] = m
+	var m := TorusMesh.new()
+	m.inner_radius = inner
+	m.outer_radius = outer
+	m.rings = 28
+	m.ring_segments = 12
 	return _add(m, name, pos, mat_key, rot, Vector3.ONE)
 
 
 func capsule(name: String, r: float, h: float, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO, scl: Vector3 = Vector3.ONE) -> MeshInstance3D:
-	var k := "k_%.3f_%.3f" % [r, h]
-	var m := _mesh_cache.get(k) as CapsuleMesh
-	if m == null:
-		m = CapsuleMesh.new()
-		m.radius = r
-		m.height = h
-		m.radial_segments = 14
-		m.rings = 6
-		_mesh_cache[k] = m
+	var m := CapsuleMesh.new()
+	m.radius = r
+	m.height = h
+	m.radial_segments = 20
 	return _add(m, name, pos, mat_key, rot, scl)
 
 
@@ -753,3 +720,296 @@ func _jester_zip() -> void:
 		sph("GoldBell", 0.14, tip + Vector3(0, 0.08, 0.05), "gold")
 	box("AccentCollar", Vector3(1.25, 0.18, 0.5), Vector3(0, 0.95, -1.05), "accent", Vector3(18, 0, 0))
 	lights(-1.2, 0.78, 0.48, 0.14)
+
+
+# ---------- concept-fidelity refinement pass ----------
+# Extra layered parts so each car reads like its approved concept image:
+# fender arches, mirrors, exhausts, panel lines, decals, signature details.
+
+func _mirrors(y: float, z: float, spread: float = 0.86, mat_key: String = "body") -> void:
+	for sx in [-spread, spread]:
+		bar("TrimMirrorArm", Vector3(sx * 0.82, y, z), Vector3(sx, y + 0.05, z), 0.025, "trim")
+		sph("AccentMirror", 0.11, Vector3(sx, y + 0.06, z), mat_key, Vector3(0.55, 0.85, 1.15))
+
+
+func _exhausts(z: float, y: float = 0.34, spread: float = 0.42, n: int = 2) -> void:
+	var xs := [-spread, spread] if n == 2 else [0.0]
+	for sx in xs:
+		cyl("ChromeExhaust", 0.075, 0.09, 0.34, Vector3(sx, y, z), "chrome", Vector3(90, 0, 0))
+		cyl("BlackExhaustHole", 0.055, 0.055, 0.04, Vector3(sx, y, z + 0.17), "black", Vector3(90, 0, 0))
+
+
+func _arch_trim(y: float = 0.46, mat_key: String = "trim", r: float = 0.47) -> void:
+	for sx in [-0.84, 0.84]:
+		for sz in [-0.78, 0.78]:
+			torus("TrimArch", r - 0.07, r, Vector3(sx, y, sz), mat_key, Vector3(0, 90, 0))
+
+
+func _side_stripe(y: float, mat_key: String = "accent", len_z: float = 2.1, x: float = 0.80) -> void:
+	for sx in [-x, x]:
+		box("StripeSide", Vector3(0.04, 0.11, len_z), Vector3(sx, y, 0), mat_key)
+
+
+func _door_lines(y: float, x: float = 0.80) -> void:
+	for sx in [-x, x]:
+		box("TrimDoorLine", Vector3(0.03, 0.62, 0.045), Vector3(sx, y, -0.28), "trim")
+		box("TrimDoorLine", Vector3(0.03, 0.62, 0.045), Vector3(sx, y, 0.52), "trim")
+		box("ChromeHandle", Vector3(0.04, 0.05, 0.24), Vector3(sx, y + 0.22, 0.34), "chrome")
+
+
+func _refine(id: String) -> void:
+	match id:
+		"turbo_zip":
+			# Smiling yellow grille teeth, big round eyes, side vents, rear haunches.
+			for i in 5:
+				sph("AccentTooth", 0.09, Vector3(-0.32 + float(i) * 0.16, 0.40, -1.27), "accent", Vector3(1, 0.9, 0.5))
+			for sx in [-0.55, 0.55]:
+				sph("ChromeEyeRing", 0.20, Vector3(sx, 0.72, -1.06), "chrome", Vector3(1, 1, 0.35))
+				sph("WhiteEyeGlint", 0.055, Vector3(sx - 0.06, 0.80, -1.20), "white", Vector3(1, 1, 0.4))
+				box("AccentSideVent", Vector3(0.05, 0.22, 0.5), Vector3(sx * 1.48, 0.48, 0.55), "accent")
+				sph("FenderHaunch", 0.52, Vector3(sx * 1.45, 0.66, 0.82), "body", Vector3(0.55, 0.85, 1.1))
+			box("AccentSkirt", Vector3(1.5, 0.16, 1.7), Vector3(0, 0.24, 0.1), "accent")
+			_mirrors(0.98, -0.35, 0.82, "accent")
+			_exhausts(1.28, 0.36, 0.4)
+		"comet_mini":
+			for sx in [-0.5, 0.5]:
+				box("StripeComet", Vector3(0.10, 0.04, 1.9), Vector3(sx, 0.86, -0.25), "white", Vector3(-6, sx * 14.0, 0))
+				sph("FenderRear", 0.5, Vector3(sx * 1.55, 0.58, 0.82), "body", Vector3(0.5, 0.8, 1.15))
+			for i in 6:
+				sph("WhiteSparkle", 0.045, Vector3(-0.45 + float(i % 3) * 0.45, 0.92, -0.9 + float(i / 3) * 0.9), "white", Vector3(1, 0.4, 1))
+			box("AccentSplitter", Vector3(1.35, 0.07, 0.5), Vector3(0, 0.18, -1.75), "trim")
+			_mirrors(0.86, -0.05, 0.72, "body")
+			_exhausts(1.34, 0.42, 0.34)
+		"neon_dart":
+			for sx in [-0.66, 0.66]:
+				box("AccentEdge", Vector3(0.045, 0.045, 1.7), Vector3(sx, 0.95, 0.35), "glow_green", Vector3(0, sx * 10.0, 0))
+				box("AccentEdge", Vector3(0.045, 0.7, 0.045), Vector3(sx * 0.72, 0.75, -0.55), "glow_green", Vector3(18, 0, sx * 18.0))
+			box("GlassFacet", Vector3(0.7, 0.05, 0.9), Vector3(0, 1.36, 0.12), "glass_light", Vector3(-16, 0, 0))
+		"pocket_rocket":
+			for sz in [-0.95, 0.05, 0.85]:
+				torus("AccentBand", 0.55, 0.60, Vector3(0, 0.78, sz), "accent", Vector3(0, 0, 0))
+			for sx in [-0.45, 0.45]:
+				box("StripeFin", Vector3(0.05, 0.5, 0.4), Vector3(sx, 0.42, 1.08), "white")
+			sph("GlassBubbleTop", 0.30, Vector3(0, 1.30, -0.55), "glass_light", Vector3(1, 0.8, 1.1))
+		"flash_buggy":
+			for sx in [-0.58, 0.58]:
+				bar("AccentCage", Vector3(sx, 0.6, -0.9), Vector3(sx, 1.35, -0.15), 0.045, "body")
+				bar("AccentCage", Vector3(sx, 1.35, 0.75), Vector3(sx, 0.65, 1.25), 0.045, "body")
+				box("TrimSeatBack", Vector3(0.42, 0.62, 0.14), Vector3(sx * 0.55, 0.95, 0.72), "black", Vector3(-10, 0, 0))
+			bar("ChromeBullBar", Vector3(-0.55, 0.42, -1.62), Vector3(0.55, 0.42, -1.62), 0.045, "chrome")
+			bar("ChromeBullBar", Vector3(-0.55, 0.42, -1.62), Vector3(-0.55, 0.75, -1.45), 0.045, "chrome")
+			bar("ChromeBullBar", Vector3(0.55, 0.42, -1.62), Vector3(0.55, 0.75, -1.45), 0.045, "chrome")
+			box("TrimHoodVent", Vector3(0.16, 0.04, 0.6), Vector3(-0.3, 0.76, -1.05), "trim", Vector3(-8, 0, 0))
+			box("TrimHoodVent", Vector3(0.16, 0.04, 0.6), Vector3(0.3, 0.76, -1.05), "trim", Vector3(-8, 0, 0))
+			_mirrors(1.05, -0.55, 0.78, "trim")
+		"volt_racer":
+			for sx in [-0.72, 0.72]:
+				box("AccentSwoosh", Vector3(0.05, 0.07, 1.5), Vector3(sx, 0.78, 0.15), "glow_cyan", Vector3(0, 0, sx * 8.0))
+				box("TrimIntake", Vector3(0.06, 0.34, 0.85), Vector3(sx * 1.12, 0.52, 0.55), "black", Vector3(0, sx * 8.0, 0))
+				box("HeadlightBlade", Vector3(0.3, 0.06, 0.5), Vector3(sx * 0.82, 0.66, -1.28), "glow_cyan", Vector3(0, sx * 24.0, 0))
+			sph("GlassCanopy", 0.5, Vector3(0, 0.96, 0.05), "glass", Vector3(0.95, 0.55, 1.9))
+			box("TrimSplitter", Vector3(1.55, 0.07, 0.45), Vector3(0, 0.16, -1.42), "trim")
+		"laser_coupe":
+			_arch_trim(0.46, "chrome", 0.5)
+			_door_lines(0.72, 0.74)
+			_side_stripe(0.62, "chrome", 2.6, 0.74)
+			for i in 6:
+				box("ChromeGrilleBar", Vector3(0.07, 0.26, 0.05), Vector3(-0.38 + float(i) * 0.15, 0.62, -1.46), "trim")
+			for sx in [-0.55, 0.55]:
+				sph("ChromeHeadRing", 0.17, Vector3(sx, 0.72, -1.40), "chrome", Vector3(1, 1, 0.4))
+			_mirrors(1.08, -0.25, 0.86, "chrome")
+			_exhausts(1.52, 0.3, 0.5)
+		"hyper_streak":
+			for sx in [-0.42, 0.42]:
+				box("AccentMirrorWing", Vector3(0.34, 0.05, 0.16), Vector3(sx * 1.5, 0.92, -0.15), "accent")
+				box("TrimBargeboard", Vector3(0.05, 0.34, 0.7), Vector3(sx * 1.65, 0.38, -0.55), "trim", Vector3(0, sx * 18.0, 0))
+			box("AccentRearWing2", Vector3(1.25, 0.06, 0.34), Vector3(0, 1.34, 1.5), "body", Vector3(-16, 0, 0))
+			cyl("TrimExhaust", 0.09, 0.09, 0.3, Vector3(0, 0.72, 1.55), "dark_steel", Vector3(90, 0, 0))
+		"mud_hopper":
+			for sx in [-0.42, 0.42]:
+				sph("WhiteEye", 0.20, Vector3(sx, 1.42, -1.10), "white")
+				sph("TrimPupil", 0.10, Vector3(sx, 1.46, -1.26), "black", Vector3(1, 1, 0.55))
+				sph("WhiteGlint", 0.035, Vector3(sx - 0.04, 1.52, -1.34), "white")
+			box("TrimSeatBack", Vector3(0.85, 0.65, 0.16), Vector3(0, 1.05, 0.78), "black", Vector3(-12, 0, 0))
+			for sx in [-0.82, 0.82]:
+				for sz in [-0.78, 0.78]:
+					sph("MudSplash", 0.22, Vector3(sx, 0.16, sz + 0.25), "mud", Vector3(1.1, 0.35, 1.1))
+			sph("AccentCheek", 0.13, Vector3(-0.62, 0.72, -1.02), "accent", Vector3(0.5, 1, 1))
+			sph("AccentCheek", 0.13, Vector3(0.62, 0.72, -1.02), "accent", Vector3(0.5, 1, 1))
+		"dune_chomp":
+			for sx in [-0.45, 0.45]:
+				box("TrimAngryBrow", Vector3(0.34, 0.07, 0.06), Vector3(sx, 1.12, -1.34), "trim", Vector3(0, 0, sx * -28.0))
+				for i in 3:
+					box("TrimGill", Vector3(0.04, 0.3, 0.07), Vector3(sx * 1.68, 0.82, -0.55 + float(i) * 0.18), "trim", Vector3(0, 0, 18))
+			prism("AccentSharkFin", Vector3(0.09, 0.62, 0.7), Vector3(0, 1.55, 1.05), "body", Vector3(20, 0, 0))
+			for sx in [-0.82, 0.82]:
+				sph("MudSplash", 0.26, Vector3(sx, 0.2, 0.95), "mud", Vector3(1, 0.4, 1.2))
+			_mirrors(1.42, -0.2, 0.88, "trim")
+		"tread_tike":
+			for sx in [-0.3, 0.3]:
+				sph("GlassPeriscope", 0.14, Vector3(sx, 1.78, 0.25), "glass_light", Vector3(1, 0.8, 1))
+			box("AccentHatch", Vector3(0.7, 0.08, 0.7), Vector3(0, 1.16, 0.85), "body_dark")
+			for i in 5:
+				sph("ChromeBolt", 0.04, Vector3(-0.5 + float(i) * 0.25, 1.02, -0.95), "steel")
+		"baja_cub":
+			for sx in [-0.78, 0.78]:
+				box("CreamDoor", Vector3(0.05, 0.72, 1.05), Vector3(sx, 0.78, 0.25), "cream")
+				sph("FenderRound", 0.5, Vector3(sx, 0.66, -0.8), "body", Vector3(0.45, 0.75, 1.05))
+				sph("FenderRound", 0.5, Vector3(sx, 0.66, 0.82), "body", Vector3(0.45, 0.75, 1.05))
+			box("CreamStripe", Vector3(0.14, 0.05, 1.5), Vector3(0, 1.18, -0.55), "cream", Vector3(-12, 0, 0))
+			cyl("TireRoofSpare", 0.34, 0.34, 0.24, Vector3(0, 1.98, 0.2), "tire")
+			bar("ChromeBumperBar", Vector3(-0.62, 0.42, -1.42), Vector3(0.62, 0.42, -1.42), 0.04, "chrome")
+			_mirrors(1.22, -0.42, 0.84, "chrome")
+			_exhausts(1.34, 0.34, 0.38)
+		"pebble_crawler":
+			for sx in [-0.55, 0.55]:
+				bar("BrownCage", Vector3(sx, 0.85, -1.15), Vector3(sx, 1.35, -0.35), 0.05, "brown")
+				bar("BrownCage", Vector3(sx, 1.65, 0.05), Vector3(sx, 0.85, 0.85), 0.05, "brown")
+				bar("BrownCage", Vector3(sx, 0.85, -0.35), Vector3(sx, 1.65, 0.85), 0.04, "brown")
+				box("BrownSeat", Vector3(0.42, 0.7, 0.16), Vector3(sx * 0.55, 1.18, 0.78), "brown", Vector3(-12, 0, 0))
+			bar("BrownCage", Vector3(-0.55, 1.35, -0.35), Vector3(0.55, 1.35, -0.35), 0.05, "brown")
+			torus("ChromeHook", 0.09, 0.14, Vector3(0, 0.48, -1.52), "chrome", Vector3(0, 90, 0))
+		"swamp_bug":
+			for i in 9:
+				var a := TAU * float(i) / 9.0
+				bar("SteelCageSpoke", Vector3(0, 1.25, 1.12), Vector3(cos(a) * 0.84, 1.25 + sin(a) * 0.84, 1.12), 0.018, "steel")
+			for r in [0.35, 0.6, 0.84]:
+				torus("SteelCageRing", r - 0.02, r, Vector3(0, 1.25, 1.12), "steel")
+			box("TrimSeatBack", Vector3(0.9, 0.7, 0.16), Vector3(0, 1.12, 0.28), "body_dark", Vector3(-10, 0, 0))
+			torus("TrimSteering", 0.2, 0.25, Vector3(-0.3, 1.12, -0.62), "trim", Vector3(65, 0, 0))
+			for sx in [-0.6, 0.6]:
+				box("AccentDeckStripe", Vector3(0.22, 0.05, 1.9), Vector3(sx, 0.66, -0.35), "body_dark")
+		"trail_rover":
+			_arch_trim(0.5, "trim", 0.52)
+			_door_lines(1.05, 0.77)
+			for i in 4:
+				cyl("HeadlightRoof", 0.11, 0.11, 0.12, Vector3(-0.45 + float(i) * 0.3, 2.02, -0.55), "head", Vector3(90, 0, 0))
+			box("CreamTentBox", Vector3(1.2, 0.34, 1.45), Vector3(0, 2.28, 0.4), "cream")
+			box("TrimTentStrap", Vector3(1.26, 0.38, 0.14), Vector3(0, 2.28, 0.4), "trim")
+			_mirrors(1.62, -0.55, 0.9, "trim")
+			_exhausts(1.4, 0.36, 0.5, 1)
+		"canyon_kid":
+			_arch_trim(0.48, "body_dark", 0.52)
+			_door_lines(0.95, 0.74)
+			sph("CreamSkull", 0.24, Vector3(0, 0.98, -1.48), "cream", Vector3(0.85, 1.15, 0.55))
+			for sx in [-0.12, 0.12]:
+				sph("BlackEyeSocket", 0.055, Vector3(sx, 1.04, -1.62), "black", Vector3(1, 1, 0.5))
+			for i in 5:
+				box("ChromeGrilleBar", Vector3(0.08, 0.3, 0.05), Vector3(-0.36 + float(i) * 0.18, 0.68, -1.4), "steel")
+			_mirrors(1.4, -0.8, 0.86, "chrome")
+			_exhausts(1.44, 0.34, 0.48)
+		"bumper_tank":
+			cyl("AccentBarrel", 0.09, 0.12, 1.15, Vector3(0, 1.48, -0.75), "dark_steel", Vector3(90, 0, 0))
+			box("ChassisMiniTurret", Vector3(0.55, 0.34, 0.7), Vector3(0, 1.88, 0.55), "body")
+			cyl("TrimMiniBarrel", 0.05, 0.06, 0.6, Vector3(0, 1.92, 0.05), "dark_steel", Vector3(90, 0, 0))
+			for sx in [-0.72, 0.72]:
+				box("AccentStripe", Vector3(0.05, 0.5, 0.18), Vector3(sx, 0.92, -0.55), "accent", Vector3(0, 0, sx * 22.0))
+				box("AccentStripe", Vector3(0.05, 0.5, 0.18), Vector3(sx, 0.92, 0.75), "accent", Vector3(0, 0, sx * 22.0))
+		"chonk_crusher":
+			sph("ChassisBelly", 0.72, Vector3(0, 1.02, -0.25), "body", Vector3(1.02, 0.9, 1.35))
+			box("GlassWindshield", Vector3(0.62, 0.34, 0.07), Vector3(0, 1.92, -0.28), "glass_light", Vector3(-14, 0, 0))
+			sph("AccentRoofLight", 0.1, Vector3(0, 2.28, 0.1), "glow_accent")
+			for sx in [-0.82, 0.82]:
+				bar("AccentRollBar", Vector3(sx, 1.3, -0.75), Vector3(sx, 2.0, 0.1), 0.055, "accent")
+				bar("AccentRollBar", Vector3(sx, 2.0, 0.1), Vector3(sx, 1.3, 0.95), 0.055, "accent")
+		"brick_rammer":
+			for ix in 3:
+				for iy in 3:
+					box("ChassisBrick", Vector3(0.46, 0.34, 0.06), Vector3(-0.5 + float(ix) * 0.5, 0.62 + float(iy) * 0.38, 1.45), "body_dark" if (ix + iy) % 2 == 0 else "body")
+			for sx in [-0.77, 0.77]:
+				for i in 4:
+					box("SteelPlate", Vector3(0.05, 0.4, 0.52), Vector3(sx, 0.62, -0.85 + float(i) * 0.62), "steel")
+					sph("ChromeRivet", 0.04, Vector3(sx * 1.02, 1.42, -0.85 + float(i) * 0.62), "chrome")
+			prism("SteelRamFace", Vector3(1.3, 1.25, 0.28), Vector3(0, 0.78, -1.95), "steel", Vector3(0, 0, 0))
+			cone("SteelRamSpike", 0.16, 0.5, Vector3(0, 0.78, -2.25), "dark_steel", Vector3(-90, 0, 0))
+		"tin_dozer":
+			box("AccentBladeCurve", Vector3(1.95, 0.3, 0.3), Vector3(0, 0.28, -1.62), "body", Vector3(-24, 0, 0))
+			for i in 8:
+				sph("SteelBolt", 0.045, Vector3(-0.84 + float(i) * 0.24, 0.88, -1.66), "steel")
+			for sx in [-0.62, 0.62]:
+				bar("SteelStackBend", Vector3(sx, 2.32, 1.15), Vector3(sx, 2.48, 1.32), 0.075, "steel")
+				box("TrimVent", Vector3(0.05, 0.3, 0.6), Vector3(sx * 1.08, 1.05, 0.15), "trim")
+			box("GlassCabFront", Vector3(0.95, 0.55, 0.07), Vector3(0, 1.78, 0.0), "glass_light", Vector3(-8, 0, 0))
+		"mega_block":
+			for sx in [-0.74, 0.74]:
+				box("ChassisBlockSide", Vector3(0.05, 0.5, 1.1), Vector3(sx, 0.68, -0.65), "body_dark")
+				box("AccentBlockSide", Vector3(0.05, 0.44, 0.9), Vector3(sx * 0.82, 1.22, 0.45), "accent_dark")
+			box("GlassWindshield", Vector3(0.9, 0.4, 0.07), Vector3(0, 1.66, 0.05), "glass_light", Vector3(-18, 0, 0))
+			for sx in [-0.45, 0.45]:
+				box("HeadlightBlock", Vector3(0.34, 0.22, 0.08), Vector3(sx, 0.78, -1.31), "head")
+		"anvil_kart":
+			box("GoldTopPlate", Vector3(1.3, 0.09, 1.95), Vector3(0, 1.31, 0.1), "gold")
+			box("BlackHardyHole", Vector3(0.22, 0.05, 0.22), Vector3(0.35, 1.37, 0.75), "black")
+			for i in 7:
+				sph("GoldScallop", 0.07, Vector3(-0.55 + float(i) * 0.18, 0.16, -0.62), "gold", Vector3(1, 0.7, 0.6))
+				sph("GoldScallop", 0.07, Vector3(-0.55 + float(i) * 0.18, 1.24, -0.88), "gold", Vector3(1, 0.7, 0.6))
+			sph("GlassDomeTop", 0.3, Vector3(0, 1.52, 0.45), "glass_light", Vector3(1, 0.75, 1.15))
+		"basher_bot":
+			for sx in [-0.72, 0.72]:
+				sph("AccentShoulder", 0.24, Vector3(sx, 1.08, -0.25), "body")
+				sph("AccentElbow", 0.19, Vector3(sx * 1.55, 0.72, -0.45), "body")
+			box("TrimGrille", Vector3(0.8, 0.3, 0.08), Vector3(0, 0.58, -1.13), "trim")
+			for i in 4:
+				box("ChromeGrilleBar", Vector3(0.72, 0.045, 0.04), Vector3(0, 0.48 + float(i) * 0.08, -1.18), "chrome")
+			_arch_trim(0.46, "trim", 0.48)
+		"spring_bean":
+			# Seat scoop, face, cyan wave stripes, taller chrome springs.
+			sph("PinkSeatScoop", 0.48, Vector3(0, 1.48, 0.62), "pink_soft", Vector3(0.95, 0.72, 1.05))
+			sph("TrimSeatHole", 0.36, Vector3(0, 1.62, 0.62), "body_dark", Vector3(0.9, 0.55, 1.0))
+			for sx in [-0.48, 0.48]:
+				cyl("AccentEyeRing", 0.13, 0.13, 0.06, Vector3(sx, 1.22, -1.08), "accent", Vector3(90, 0, 0))
+				sph("HeadlightEye", 0.09, Vector3(sx, 1.22, -1.13), "head", Vector3(1, 1, 0.5))
+				box("AccentWave", Vector3(0.05, 0.12, 1.5), Vector3(sx * 1.52, 1.02, 0.15), "accent", Vector3(6, 0, 0))
+				box("AccentWave", Vector3(0.05, 0.09, 1.3), Vector3(sx * 1.52, 0.82, 0.25), "accent", Vector3(-5, 0, 0))
+			box("TrimSmile", Vector3(0.26, 0.045, 0.05), Vector3(0, 1.02, -1.18), "trim", Vector3(0, 0, -8))
+		"spin_top":
+			for i in 4:
+				cyl("AccentTier", 0.92 - float(i) * 0.17, 1.0 - float(i) * 0.17, 0.16, Vector3(0, 1.18 + float(i) * 0.17, 0), "accent" if i % 2 == 0 else "body", Vector3.ZERO, 36)
+			cone("GlassSpike", 0.17, 0.5, Vector3(0, 2.02, 0), "glass_light")
+			for sx in [-1.05, 1.05]:
+				cone("AccentFin", 0.16, 0.5, Vector3(sx, 1.05, 0.25), "body", Vector3(0, 0, sx * -95.0))
+		"bounce_beetle":
+			sph("ChassisFace", 0.42, Vector3(0, 0.86, -1.02), "body", Vector3(1.05, 0.95, 0.9))
+			for sx in [-0.24, 0.24]:
+				sph("WhiteEye", 0.16, Vector3(sx, 0.98, -1.34), "white", Vector3(1, 1.15, 0.55))
+				sph("TrimPupil", 0.085, Vector3(sx, 0.98, -1.46), "black", Vector3(1, 1.15, 0.5))
+				sph("WhiteGlint", 0.03, Vector3(sx - 0.03, 1.05, -1.52), "white")
+			box("TrimSmile", Vector3(0.22, 0.04, 0.05), Vector3(0, 0.72, -1.42), "trim", Vector3(0, 0, 8))
+			for sx in [-0.55, 0.55]:
+				box("AccentWingRib", Vector3(0.5, 0.05, 1.25), Vector3(sx, 0.62, 0.95), "body_dark", Vector3(10, sx * 12.0, 0))
+		"flipster":
+			for sx in [-0.62, 0.62]:
+				torus("AccentArch", 0.68, 0.76, Vector3(sx, 1.02, 0.25), "accent", Vector3(0, 90, 0))
+				box("AccentSideBlade", Vector3(0.05, 0.3, 1.15), Vector3(sx * 1.08, 0.52, 0.35), "accent", Vector3(0, sx * 8.0, 0))
+				box("HeadlightBlade", Vector3(0.32, 0.08, 0.42), Vector3(sx * 0.85, 0.66, -1.72), "glass_light", Vector3(0, sx * 22.0, 0))
+			box("AccentHoodPanel", Vector3(0.62, 0.07, 0.95), Vector3(0, 0.82, -1.05), "accent", Vector3(-7, 0, 0))
+			box("TrimSeat", Vector3(0.85, 0.55, 0.85), Vector3(0, 0.82, 0.42), "dark_steel")
+			box("SpoilerRampLip", Vector3(1.45, 0.12, 0.18), Vector3(0, 1.72, 1.78), "accent", Vector3(-32, 0, 0))
+		"yoyo_dash":
+			for sx in [-0.80, 0.80]:
+				torus("AccentRimRing", 0.62, 0.72, Vector3(sx, 0.82, 0), "accent", Vector3(0, 90, 0))
+				cyl("ChassisCup", 0.55, 0.68, 0.14, Vector3(sx * 1.06, 0.82, 0), "body_dark", Vector3(0, 0, 90), 32)
+			cyl("AccentHub", 0.34, 0.34, 1.0, Vector3(0, 0.82, 0), "accent", Vector3(0, 0, 90), 24)
+		"popup_van":
+			_arch_trim(0.46, "accent", 0.5)
+			box("GlassWindshieldBig", Vector3(1.15, 0.62, 0.07), Vector3(0, 1.16, -1.30), "glass_light", Vector3(-6, 0, 0))
+			for sx in [-0.55, 0.55]:
+				cyl("AccentHeadRing", 0.17, 0.17, 0.07, Vector3(sx, 0.78, -1.31), "accent", Vector3(90, 0, 0))
+			box("AccentBumper", Vector3(1.5, 0.18, 0.16), Vector3(0, 0.38, -1.34), "accent")
+			box("CreamTentWindow", Vector3(0.75, 0.42, 0.06), Vector3(-0.35, 1.78, -0.42), "glass_light", Vector3(-18, 18, 0))
+			box("AccentRoofLip", Vector3(1.42, 0.09, 1.85), Vector3(0, 2.16, 0.3), "body", Vector3(-7, 0, 0))
+			_mirrors(1.18, -1.05, 0.88, "accent")
+		"jester_zip":
+			# Bigger curved points: segmented arcs ending in bells, diamond hood.
+			var arcs := [[-0.85, 2.05, 0.95], [0.0, 2.45, 0.75], [0.85, 2.05, 0.95]]
+			for i in 3:
+				var a: Array = arcs[i]
+				var tip := Vector3(float(a[0]), float(a[1]), float(a[2]))
+				var mid := Vector3(tip.x * 0.72, tip.y + 0.28, tip.z - 0.35)
+				bar("ChassisPointArc", Vector3(tip.x * 0.4, 1.5, 0.4), mid, 0.16, "body" if i != 1 else "accent")
+				bar("ChassisPointArc", mid, tip, 0.13, "accent" if i != 1 else "body")
+				sph("GoldBellBig", 0.17, tip + Vector3(0, -0.1, 0.08), "gold")
+			for ix in 3:
+				for iz in 3:
+					box("AccentDiamondHood", Vector3(0.3, 0.05, 0.3), Vector3(-0.38 + float(ix) * 0.38, 1.02 - float(iz) * 0.1, -0.95 + float(iz) * 0.38), "accent", Vector3(-18, 45, 0))
+			torus("AccentCollarRing", 0.52, 0.62, Vector3(0, 1.42, 0.35), "accent", Vector3(90, 0, 0))

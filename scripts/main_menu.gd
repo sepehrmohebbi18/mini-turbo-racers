@@ -11,7 +11,6 @@ extends Node3D
 @onready var scenic_props: Node3D = $ScenicProps
 @onready var ui_root: Control = $CanvasLayer/MarginContainer
 @onready var title_label: Label = $CanvasLayer/MarginContainer/VBox/TopRow/TitleBox/TitleLabel
-@onready var subtitle_label: Label = $CanvasLayer/MarginContainer/VBox/TopRow/TitleBox/SubtitleLabel
 @onready var coin_label: Label = $CanvasLayer/MarginContainer/VBox/TopRow/TopRightBox/CoinPanel/CoinHBox/CoinLabel
 @onready var settings_button: Button = $CanvasLayer/MarginContainer/VBox/TopRow/TopRightBox/SettingsBtn
 @onready var car_info_panel: PanelContainer = $CanvasLayer/MarginContainer/VBox/CarInfoPanel
@@ -53,7 +52,7 @@ func _setup_bold_menu_button(btn: Button, icon_path: String, label_text: String,
 	hb.add_theme_constant_override("separation", 12)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(hb)
-	hb.add_child(UITheme.make_icon_rect(icon_path, Vector2(icon_px, icon_px)))
+	hb.add_child(UITheme.make_icon_badge(icon_path, icon_px))
 	var lbl: Label = null
 	if label_text != "":
 		lbl = Label.new()
@@ -76,16 +75,14 @@ func _ready() -> void:
 	ui_root.theme = UITheme.get_theme()
 	title_label.add_theme_font_override("font", UITheme.get_display_font())
 	title_label.add_theme_font_size_override("font_size", 54)
-	subtitle_label.add_theme_font_override("font", UITheme.get_body_font())
-	subtitle_label.add_theme_font_size_override("font_size", 17)
 	coin_label.add_theme_font_override("font", UITheme.get_display_font())
 	coin_label.add_theme_font_size_override("font_size", 24)
 	best_time_label.add_theme_font_override("font", UITheme.get_display_font())
-	best_time_label.add_theme_font_size_override("font_size", 19)
+	best_time_label.add_theme_font_size_override("font_size", 30)
 	controls_hint.add_theme_font_override("font", UITheme.get_body_font())
 	controls_hint.add_theme_font_size_override("font_size", 14)
 
-	car_info_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.07, 0.12, 0.24, 0.88), Color(0.42, 0.84, 1.0, 0.88), 14, 2, 18, 7))
+	car_info_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.07, 0.10, 0.24, 0.92), Color(1.0, 0.84, 0.26, 0.98), 999, 3, 34, 6))
 	controls_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.06, 0.10, 0.18, 0.82), Color(0.38, 0.52, 0.76, 0.62), 12, 2, 16, 5))
 
 	UITheme.apply_button_variant(race_button, "success", 16)
@@ -105,6 +102,16 @@ func _ready() -> void:
 	settings_button.custom_minimum_size = Vector2(68, 64)
 	_setup_bold_menu_button(settings_button, "res://assets/icons/ui/settings.png", "", 48)
 
+	# Handcrafted feel: nothing perfectly level.
+	title_label.pivot_offset = Vector2(320, 30)
+	title_label.rotation_degrees = -1.4
+	car_info_panel.pivot_offset = Vector2(110, 24)
+	car_info_panel.rotation_degrees = 1.1
+	for pair in [[race_button, -0.7], [garage_button, 0.5], [steer_mode_button, -0.4]]:
+		var b := pair[0] as Button
+		b.pivot_offset = b.custom_minimum_size * 0.5
+		b.rotation_degrees = float(pair[1])
+
 	race_button.pressed.connect(_on_race_pressed)
 	garage_button.pressed.connect(_on_garage_pressed)
 	steer_mode_button.pressed.connect(_on_steer_mode_pressed)
@@ -114,6 +121,7 @@ func _ready() -> void:
 	_refresh_all()
 
 	call_deferred("_build_scenic_backdrop")
+	call_deferred("_build_showcase_dressing")
 
 
 const PATH_MENU_TERRAIN := "res://assets/models/menu_backdrop_terrain.glb"
@@ -517,21 +525,24 @@ func _build_scenic_backdrop() -> void:
 	scenic_props.add_child(motes)
 
 
+var _cam_base_pos := Vector3.ZERO
+var _time := 0.0
+
+
 func _process(delta: float) -> void:
 	_idle_t += delta
+	_time += delta
 	if turntable:
 		turntable.rotate_y(delta * 0.62)
 	if car_body:
-		# Lively toy-engine idle rumble + subtle breathing bounce & wheel micro-steer
-		car_body.position.y = 0.45 + sin(_idle_t * 24.0) * 0.004 + sin(_idle_t * 2.1) * 0.010
-		car_body.rotation.z = sin(_idle_t * 17.5) * 0.006
-		car_body.rotation.x = sin(_idle_t * 2.1) * 0.008
-	if wheels.size() >= 2:
-		var steer_wiggle := sin(_idle_t * 1.15) * 0.12
-		if is_instance_valid(wheels[0]):
-			wheels[0].rotation.y = steer_wiggle
-		if is_instance_valid(wheels[1]):
-			wheels[1].rotation.y = steer_wiggle
+		car_body.position.y = 0.16 + sin(_time * 2.6) * 0.022 + sin(_idle_t * 24.0) * 0.004
+		car_body.rotation_degrees.z = sin(_time * 1.9) * 1.1
+		car_body.rotation_degrees.x = sin(_time * 2.6 + 0.7) * 0.7
+	for i in wheels.size():
+		var w := wheels[i]
+		if w and is_instance_valid(w):
+			w.rotation_degrees.y = sin(_time * 1.35) * (13.0 if i < 2 else 4.0)
+			w.position.y = 0.54 + sin(_time * 2.6 + float(i) * 0.9) * 0.012
 	for st in _sway_trees:
 		var tn := st["node"] as Node3D
 		if tn != null and is_instance_valid(tn):
@@ -541,6 +552,28 @@ func _process(delta: float) -> void:
 		_cloud_mm_near.position.x = sin(_idle_t * 0.08) * 3.8
 	if _cloud_mm_far:
 		_cloud_mm_far.position.x = cos(_idle_t * 0.05) * 5.2
+	for n in get_tree().get_nodes_in_group("menu_life"):
+		var node := n as Node3D
+		if node == null:
+			continue
+		var phase := float(node.get_meta("phase", 0.0))
+		var kind := str(node.get_meta("kind", "flag"))
+		if kind == "flag":
+			node.rotation_degrees.x = 180.0 + sin(_time * 3.1 + phase) * 13.0
+			node.rotation_degrees.z = sin(_time * 2.3 + phase * 1.7) * 7.0
+		elif kind == "banner":
+			node.rotation_degrees.z = sin(_time * 1.6 + phase) * 3.2
+			node.rotation_degrees.y = sin(_time * 1.1 + phase) * 6.0
+		elif kind == "bob":
+			node.position.y = float(node.get_meta("base_y", node.position.y)) + sin(_time * 2.2 + phase) * 0.07
+		elif kind == "pulse":
+			var s := 1.0 + sin(_time * 1.8 + phase) * 0.018
+			node.scale = Vector3(s, 0.35, s)
+	var cam := get_node_or_null("Camera3D") as Camera3D
+	if cam:
+		if _cam_base_pos == Vector3.ZERO:
+			_cam_base_pos = cam.position
+		cam.position = _cam_base_pos + Vector3(sin(_time * 0.35) * 0.22, sin(_time * 0.55) * 0.07, 0.0)
 
 
 func _refresh_all() -> void:
@@ -554,11 +587,7 @@ func _refresh_all() -> void:
 		_steer_mode_lbl.text = "TOUCH: " + GameState.steering_mode.to_upper()
 	else:
 		steer_mode_button.text = "TOUCH: " + GameState.steering_mode.to_upper()
-	best_time_label.text = "CAR: %s (%s)  •  OWNED: %d/30" % [
-		str(cdata.get("name", "Turbo Zip")).to_upper(),
-		str(cdata.get("archetype", "Speedster")).to_upper(),
-		GameState.unlocked_cars.size(),
-	]
+	best_time_label.text = str(cdata.get("name", "Turbo Zip"))
 
 
 func _on_race_pressed() -> void:
@@ -780,3 +809,261 @@ func _refresh_settings_modal() -> void:
 	_set_steer_btn.text = "TOUCH: " + GameState.steering_mode.to_upper()
 	_set_gas_btn.text = "AUTO-GAS: " + ("ON" if GameState.auto_accelerate else "OFF")
 	_set_syncing = false
+
+
+# ---------- Showcase dressing: podium ring, banners, trophies, confetti ----------
+func _mat(col: Color, rough: float = 0.6, emission: float = 0.0, alpha: bool = false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	if alpha:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	if emission > 0.0:
+		m.emission_enabled = true
+		m.emission = Color(col.r, col.g, col.b)
+		m.emission_energy_multiplier = emission
+	return m
+
+
+func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, scl: Vector3 = Vector3.ONE, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	mi.scale = scl
+	mi.rotation_degrees = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+func _build_showcase_dressing() -> void:
+	if scenic_props == null or not is_inside_tree():
+		return
+	var root := Node3D.new()
+	root.name = "ShowcaseDressing"
+	scenic_props.add_child(root)
+
+	var gold := _mat(Color(1.0, 0.80, 0.20), 0.25, 0.55)
+	var cyan_glow := _mat(Color(0.25, 0.90, 1.0), 0.3, 1.6)
+	var pink_glow := _mat(Color(1.0, 0.35, 0.70), 0.3, 1.4)
+	var white := _mat(Color(0.97, 0.97, 0.99), 0.5)
+	var dark := _mat(Color(0.10, 0.11, 0.16), 0.7)
+	var red := _mat(Color(0.92, 0.20, 0.24), 0.45)
+	var blue := _mat(Color(0.16, 0.48, 0.95), 0.45)
+	var green := _mat(Color(0.16, 0.78, 0.42), 0.45)
+	var yellow := _mat(Color(1.0, 0.84, 0.16), 0.45)
+	var purple := _mat(Color(0.58, 0.30, 0.95), 0.45)
+	var flag_mats: Array = [red, yellow, blue, green, pink_glow, purple]
+
+	# Glowing rings around the podium + glossy reflection disc
+	var ring := TorusMesh.new()
+	ring.inner_radius = 3.05
+	ring.outer_radius = 3.30
+	ring.rings = 64
+	ring.ring_segments = 8
+	var ring_mi := _add_mesh(root, ring, cyan_glow, Vector3(0, -0.16, 0), Vector3(1, 0.35, 1))
+	ring_mi.add_to_group("menu_life")
+	ring_mi.set_meta("kind", "pulse")
+	var ring2 := TorusMesh.new()
+	ring2.inner_radius = 4.35
+	ring2.outer_radius = 4.52
+	ring2.rings = 64
+	ring2.ring_segments = 8
+	_add_mesh(root, ring2, gold, Vector3(0, -0.20, 0), Vector3(1, 0.30, 1))
+	var refl := CylinderMesh.new()
+	refl.top_radius = 4.3
+	refl.bottom_radius = 4.3
+	refl.height = 0.03
+	refl.radial_segments = 48
+	_add_mesh(root, refl, _mat(Color(0.55, 0.80, 1.0, 0.20), 0.1, 0.0, true), Vector3(0, -0.22, 0))
+
+	# Checkered ring segments around podium
+	var seg := BoxMesh.new()
+	seg.size = Vector3(0.62, 0.06, 0.42)
+	for i in 28:
+		var a := TAU * float(i) / 28.0
+		_add_mesh(root, seg, white if i % 2 == 0 else dark,
+			Vector3(sin(a) * 3.72, -0.18, cos(a) * 3.72), Vector3.ONE, Vector3(0, rad_to_deg(a), 0))
+
+	# Banner poles + bunting across the back
+	var pole := CylinderMesh.new()
+	pole.top_radius = 0.07
+	pole.bottom_radius = 0.09
+	pole.height = 5.6
+	for sx in [-8.6, 8.6]:
+		_add_mesh(root, pole, dark, Vector3(sx, 2.35, -7.5))
+		var ball := SphereMesh.new()
+		ball.radius = 0.22
+		ball.height = 0.44
+		_add_mesh(root, ball, gold, Vector3(sx, 5.30, -7.5))
+		# vertical banner
+		var banner := BoxMesh.new()
+		banner.size = Vector3(0.80, 2.55 if sx < 0 else 2.05, 0.06)
+		var banner_mi := _add_mesh(root, banner, red if sx < 0 else blue, Vector3(sx + (0.52 if sx < 0 else -0.52), 3.45 if sx < 0 else 3.68, -7.5))
+		banner_mi.add_to_group("menu_life")
+		banner_mi.set_meta("kind", "banner")
+		banner_mi.set_meta("phase", 0.0 if sx < 0 else 2.1)
+		var stripe := BoxMesh.new()
+		stripe.size = Vector3(0.85, 0.34, 0.08)
+		_add_mesh(root, stripe, yellow, Vector3(sx + (0.52 if sx < 0 else -0.52), 2.62, -7.5))
+	# Bunting: sagging string of triangle flags between poles
+	var flag := PrismMesh.new()
+	flag.size = Vector3(0.55, 0.70, 0.05)
+	for i in 17:
+		var t := float(i) / 16.0
+		var x := lerpf(-8.6, 8.6, t)
+		var y := 4.75 - sin(t * PI) * 0.75
+		var fsc := 0.88 + 0.10 * sin(float(i) * 2.7)
+		var flag_mi := _add_mesh(root, flag, flag_mats[i % flag_mats.size()], Vector3(x, y - 0.35, -7.5), Vector3(fsc, fsc * (0.92 + 0.08 * cos(float(i) * 1.9)), 1.0), Vector3(180, 0, sin(t * PI) * 6.0 - 3.0))
+		flag_mi.add_to_group("menu_life")
+		flag_mi.set_meta("kind", "flag")
+		flag_mi.set_meta("phase", float(i) * 0.55)
+
+	# Trophy cups flanking the podium
+	for sx in [-4.35, 4.35]:
+		var base := CylinderMesh.new()
+		base.top_radius = 0.42
+		base.bottom_radius = 0.52
+		base.height = 0.28
+		_add_mesh(root, base, dark, Vector3(sx, -0.16, -3.3), Vector3(0.78, 0.78, 0.78))
+		var stem := CylinderMesh.new()
+		stem.top_radius = 0.13
+		stem.bottom_radius = 0.20
+		stem.height = 0.55
+		_add_mesh(root, stem, gold, Vector3(sx, 0.16, -3.3), Vector3(0.78, 0.78, 0.78))
+		var cup := CylinderMesh.new()
+		cup.top_radius = 0.62
+		cup.bottom_radius = 0.30
+		cup.height = 0.85
+		_add_mesh(root, cup, gold, Vector3(sx, 0.70, -3.3), Vector3(0.78, 0.78, 0.78))
+		var handle := TorusMesh.new()
+		handle.inner_radius = 0.30
+		handle.outer_radius = 0.42
+		handle.rings = 24
+		handle.ring_segments = 8
+		_add_mesh(root, handle, gold, Vector3(sx - 0.50, 0.76, -3.3), Vector3(0.8, 0.8, 0.36), Vector3(0, 90, 0))
+		_add_mesh(root, handle, gold, Vector3(sx + 0.50, 0.76, -3.3), Vector3(0.8, 0.8, 0.36), Vector3(0, 90, 0))
+		var star := SphereMesh.new()
+		star.radius = 0.20
+		star.height = 0.40
+		var star_mi := _add_mesh(root, star, pink_glow, Vector3(sx, 1.22, -3.3), Vector3(0.8, 0.8, 0.8))
+		star_mi.add_to_group("menu_life")
+		star_mi.set_meta("kind", "bob")
+		star_mi.set_meta("base_y", 1.22)
+		star_mi.set_meta("phase", 0.0 if sx < 0 else 1.8)
+
+	# Tire stacks + cones at the sides
+	var tire := TorusMesh.new()
+	tire.inner_radius = 0.34
+	tire.outer_radius = 0.62
+	tire.rings = 28
+	tire.ring_segments = 10
+	for sx in [-5.15, 5.15]:
+		for lvl in 3:
+			_add_mesh(root, tire, dark, Vector3(sx + sin(float(lvl) * 2.2 + sx) * 0.07, 0.02 + lvl * 0.42, -0.7 + cos(float(lvl) * 1.7) * 0.05), Vector3(1, 0.72, 1), Vector3(0, float(lvl) * 23.0, 0))
+		var cap := CylinderMesh.new()
+		cap.top_radius = 0.40
+		cap.bottom_radius = 0.40
+		cap.height = 0.10
+		_add_mesh(root, cap, red if sx < 0 else blue, Vector3(sx, 1.10, -0.7))
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.05
+	cone.bottom_radius = 0.34
+	cone.height = 0.78
+	var cone_band := CylinderMesh.new()
+	cone_band.top_radius = 0.20
+	cone_band.bottom_radius = 0.27
+	cone_band.height = 0.20
+	for cx in [-3.7, -2.95, 2.95, 3.7]:
+		if cx > 3.0:
+			# One cone knocked over, because someone raced past it.
+			_add_mesh(root, cone, _mat(Color(1.0, 0.48, 0.12), 0.5), Vector3(cx, -0.02, 1.75), Vector3(0.72, 0.72, 0.72), Vector3(88, 24, 0))
+			continue
+		_add_mesh(root, cone, _mat(Color(1.0, 0.48, 0.12), 0.5), Vector3(cx, 0.02, 1.55), Vector3(0.72, 0.72, 0.72), Vector3(0, cx * 9.0, 2.5 if cx < -3.0 else -1.5))
+		_add_mesh(root, cone_band, white, Vector3(cx, 0.04, 1.55), Vector3(0.72, 0.72, 0.72), Vector3(0, cx * 9.0, 2.5 if cx < -3.0 else -1.5))
+
+	# Spotlights with visible soft cones (no shadows)
+	for sx in [-5.2, 5.2]:
+		var spot := SpotLight3D.new()
+		spot.position = Vector3(sx, 6.4, 2.8)
+		spot.light_color = Color(1.0, 0.92, 0.75) if sx < 0 else Color(0.70, 0.90, 1.0)
+		spot.light_energy = 2.2
+		spot.spot_range = 16.0
+		spot.spot_angle = 24.0
+		spot.shadow_enabled = false
+		root.add_child(spot)
+		spot.look_at(Vector3(0, 0.6, 0), Vector3.UP)
+		var cone_mesh := CylinderMesh.new()
+		cone_mesh.top_radius = 0.18
+		cone_mesh.bottom_radius = 2.5
+		cone_mesh.height = 7.4
+		cone_mesh.radial_segments = 24
+		var beam := _add_mesh(root, cone_mesh,
+			_mat(Color(1.0, 0.92, 0.70, 0.07) if sx < 0 else Color(0.65, 0.88, 1.0, 0.07), 1.0, 0.0, true),
+			Vector3(sx * 0.55, 3.4, 1.5))
+		beam.rotation_degrees = Vector3(14.0, 0, 34.0 if sx < 0 else -34.0)
+
+	# Rainbow arc behind the hills
+	var rainbow_cols: Array = [Color(1, 0.30, 0.30), Color(1, 0.62, 0.18), Color(1, 0.88, 0.25), Color(0.35, 0.85, 0.45), Color(0.30, 0.65, 1.0), Color(0.62, 0.42, 0.98)]
+	for i in rainbow_cols.size():
+		var arc := TorusMesh.new()
+		arc.inner_radius = 26.0 + i * 1.15
+		arc.outer_radius = 27.05 + i * 1.15
+		arc.rings = 48
+		arc.ring_segments = 6
+		var m := _add_mesh(root, arc, _mat(Color(rainbow_cols[i].r, rainbow_cols[i].g, rainbow_cols[i].b, 0.55), 1.0, 0.35, true),
+			Vector3(-4, -2.0, -52), Vector3(1, 1, 0.25), Vector3(90, 0, 0))
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	# Sun disc with glow
+	var sun := SphereMesh.new()
+	sun.radius = 3.2
+	sun.height = 6.4
+	_add_mesh(root, sun, _mat(Color(1.0, 0.88, 0.45), 1.0, 1.8), Vector3(21, 13.5, -58), Vector3(1, 1, 0.3))
+	var halo := SphereMesh.new()
+	halo.radius = 4.6
+	halo.height = 9.2
+	_add_mesh(root, halo, _mat(Color(1.0, 0.85, 0.45, 0.22), 1.0, 0.0, true), Vector3(21, 13.5, -59), Vector3(1, 1, 0.2))
+
+	# Falling confetti around the podium
+	var confetti := GPUParticles3D.new()
+	confetti.amount = 140
+	confetti.lifetime = 4.5
+	confetti.position = Vector3(0, 6.5, -1.0)
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(6.5, 0.4, 3.5)
+	pm.direction = Vector3(0, -1, 0)
+	pm.spread = 14.0
+	pm.initial_velocity_min = 0.7
+	pm.initial_velocity_max = 1.5
+	pm.gravity = Vector3(0, -0.55, 0)
+	pm.angular_velocity_min = -220.0
+	pm.angular_velocity_max = 220.0
+	pm.scale_min = 0.7
+	pm.scale_max = 1.3
+	pm.color_ramp = _confetti_ramp()
+	confetti.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.14, 0.09)
+	var qm := StandardMaterial3D.new()
+	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qm.vertex_color_use_as_albedo = true
+	qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	quad.material = qm
+	confetti.draw_pass_1 = quad
+	root.add_child(confetti)
+
+
+func _confetti_ramp() -> GradientTexture1D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+	g.colors = PackedColorArray([
+		Color(1, 0.30, 0.42), Color(1, 0.80, 0.20), Color(0.30, 0.90, 0.50),
+		Color(0.30, 0.70, 1.0), Color(0.85, 0.45, 1.0), Color(1, 0.55, 0.25)])
+	var tex := GradientTexture1D.new()
+	tex.gradient = g
+	return tex

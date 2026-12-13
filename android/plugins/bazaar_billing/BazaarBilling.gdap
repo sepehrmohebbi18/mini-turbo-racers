@@ -1,0 +1,7 @@
+[config]
+name="BazaarBilling"
+binary_type="local"
+binary="BazaarBilling.aar"
+[dependencies]
+local=[]
+remote=["com.github.cafebazaar.Poolakey:poolakey:2.2.0"]

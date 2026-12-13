@@ -88,6 +88,19 @@ static func make_icon_rect(path: String, size_px: Vector2 = Vector2(24, 24)) -> 
 	return tr
 
 
+## Icon inside a consistent rounded badge (dark glass + bright rim),
+## used across menu/garage/track UI so every icon reads the same way.
+static func make_icon_badge(path: String, icon_px: int = 40, bg: Color = Color(0.06, 0.10, 0.22, 0.88), rim: Color = Color(1.0, 0.88, 0.42, 0.95)) -> PanelContainer:
+	var frame := PanelContainer.new()
+	var pad := maxi(4, int(icon_px * 0.14))
+	frame.add_theme_stylebox_override("panel", make_badge_style(bg, rim, int(icon_px * 0.34), pad, pad))
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var tr := make_icon_rect(path, Vector2(icon_px, icon_px))
+	frame.add_child(tr)
+	return frame
+
+
 static func make_panel_style(bg_color: Color, border_color: Color, radius: int = 16, border_w: int = 3, pad_h: int = 14, pad_v: int = 10, shadow_col: Color = Color(0.0, 0.0, 0.0, 0.42)) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg_color

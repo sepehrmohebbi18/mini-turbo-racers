@@ -7,8 +7,8 @@
 [ext_resource type="Texture2D" path="res://assets/textures/menu_ground.png" id="6_ground"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_menu"]
-sky_top_color = Color(0.09, 0.44, 0.92, 1)
-sky_horizon_color = Color(0.68, 0.89, 1.0, 1)
+sky_top_color = Color(0.10, 0.42, 0.94, 1)
+sky_horizon_color = Color(0.72, 0.90, 1.0, 1)
 sky_curve = 0.16
 ground_bottom_color = Color(0.14, 0.36, 0.18, 1)
 ground_horizon_color = Color(0.48, 0.78, 0.56, 1)
@@ -60,7 +60,7 @@ light_color = Color(0.55, 0.85, 1.0, 1)
 light_energy = 0.45
 
 [node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(0.945519, -0.0585, 0.3203, 0, 0.9837, 0.1798, -0.325568, -0.1700, 0.9301, 1.60, 1.56, 4.55)
+transform = Transform3D(0.945519, -0.0585, 0.3203, 0, 0.9837, 0.1798, -0.325568, -0.1700, 0.9301, 1.85, 2.05, 6.10)
 fov = 48.0
 
 [node name="Floor" type="MeshInstance3D" parent="."]
@@ -129,14 +129,6 @@ theme_override_constants/outline_size = 10
 text = "MINI TURBO RACERS"
 horizontal_alignment = 1
 
-[node name="SubtitleLabel" type="Label" parent="CanvasLayer/MarginContainer/VBox/TopRow/TitleBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0.06, 0.10, 0.22, 0.94)
-theme_override_constants/outline_size = 5
-text = "7 THEMED TRACKS  •  30 TOY CARS  •  POWER-UP COMBAT"
-horizontal_alignment = 1
-
 [node name="TopRightBox" type="HBoxContainer" parent="CanvasLayer/MarginContainer/VBox/TopRow"]
 layout_mode = 2
 size_flags_vertical = 0
@@ -184,7 +176,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.98, 0.98, 1, 1)
 theme_override_colors/font_outline_color = Color(0.06, 0.10, 0.20, 0.92)
 theme_override_constants/outline_size = 4
-text = "CAR: TURBO ZIP (SPEEDSTER)  •  CARS OWNED: 1/30"
+text = "Turbo Zip"
 horizontal_alignment = 1
 
 [node name="ButtonRow" type="HBoxContainer" parent="CanvasLayer/MarginContainer/VBox"]

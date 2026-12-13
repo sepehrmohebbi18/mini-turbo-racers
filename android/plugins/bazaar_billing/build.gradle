@@ -1,0 +1,15 @@
+// Godot 4 Android plugin v2 module. Copy into android/build/plugins/ in the
+// Gradle export template, or reference from the export's settings.gradle.
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.android'
+}
+android {
+    namespace 'ir.appwebino.miniturboracers.bazaar'
+    compileSdk 35
+    defaultConfig { minSdk 24 }
+}
+dependencies {
+    implementation 'org.godotengine:godot:4.7.2.stable'
+    implementation 'com.github.cafebazaar.Poolakey:poolakey:2.2.0'
+}

@@ -1,0 +1,7 @@
+[config]
+name="TapsellAds"
+binary_type="local"
+binary="TapsellAds.aar"
+[dependencies]
+local=[]
+remote=["ir.tapsell.sdk:tapsell-sdk-android:4.9.5"]

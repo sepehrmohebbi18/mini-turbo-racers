@@ -31,6 +31,11 @@ signal menu_requested
 
 var _syncing_ui: bool = false
 var _last_standings: Array = []
+var _double_btn: Button = null
+var _revive_btn: Button = null
+var _finish_coins: int = 0
+var _doubled: bool = false
+var _revived: bool = false
 
 
 func _ready() -> void:
@@ -96,12 +101,35 @@ func _ready() -> void:
 	sfx_slider.value_changed.connect(_on_sfx_slider_changed)
 	sfx_slider.drag_ended.connect(_on_sfx_slider_drag_ended)
 
+	# Rewarded-video offers on the finish screen (Tapsell).
+	var result_vbox := coins_row.get_parent() as VBoxContainer
+	_double_btn = Button.new()
+	_double_btn.custom_minimum_size = Vector2(0, 54)
+	_double_btn.add_theme_font_override("font", disp)
+	_double_btn.add_theme_font_size_override("font_size", 19)
+	UITheme.apply_button_variant(_double_btn, "gold", 14)
+	_double_btn.pressed.connect(_on_double_pressed)
+	result_vbox.add_child(_double_btn)
+	_revive_btn = Button.new()
+	_revive_btn.text = "▶ WATCH VIDEO — REVIVE & RACE AGAIN"
+	_revive_btn.custom_minimum_size = Vector2(0, 54)
+	_revive_btn.add_theme_font_override("font", disp)
+	_revive_btn.add_theme_font_size_override("font_size", 19)
+	UITheme.apply_button_variant(_revive_btn, "success", 14)
+	_revive_btn.pressed.connect(_on_revive_pressed)
+	result_vbox.add_child(_revive_btn)
+	Monetization.rewarded_completed.connect(_on_rewarded_completed)
+	Monetization.rewarded_failed.connect(_on_rewarded_failed)
+
 	visible = false
 	_refresh_buttons()
 
 
 func show_pause() -> void:
 	main_panel.custom_minimum_size = Vector2(530, 0)
+	if _double_btn:
+		_double_btn.visible = false
+		_revive_btn.visible = false
 	title_label.text = "PAUSED"
 	title_icon.texture = UITheme.get_icon("res://assets/icons/ui/pause.png")
 	result_panel.visible = false
@@ -130,6 +158,14 @@ func show_finish_screen(final_time: float, is_best: bool, place: int = 1, coins_
 	coins_row.visible = coins_earned > 0
 	if coins_earned > 0:
 		coins_earned_label.text = "+%d COINS EARNED!" % coins_earned
+	_finish_coins = coins_earned
+	_doubled = false
+	_revived = false
+	_double_btn.visible = coins_earned > 0
+	_double_btn.disabled = false
+	_double_btn.text = "▶ WATCH VIDEO — DOUBLE TO +%d COINS" % (coins_earned * 2)
+	_revive_btn.visible = true
+	_revive_btn.disabled = false
 	resume_btn.visible = false
 	restart_btn.text = "RACE AGAIN"
 	_refresh_buttons()
@@ -303,3 +339,42 @@ func _on_sfx_slider_changed(val: float) -> void:
 func _on_sfx_slider_drag_ended(_value_changed: bool) -> void:
 	AudioManager.set_sfx_volume(sfx_slider.value / 100.0, true)
 	AudioManager.play_ui_click(1.0)
+
+
+func _on_double_pressed() -> void:
+	if _doubled:
+		return
+	_double_btn.disabled = true
+	_double_btn.text = "LOADING VIDEO..."
+	Monetization.show_rewarded("double_coins")
+
+
+func _on_revive_pressed() -> void:
+	if _revived:
+		return
+	_revive_btn.disabled = true
+	_revive_btn.text = "LOADING VIDEO..."
+	Monetization.show_rewarded("revive")
+
+
+func _on_rewarded_completed(purpose: String) -> void:
+	if purpose == "double_coins" and not _doubled and _finish_coins > 0:
+		_doubled = true
+		GameState.add_coins(_finish_coins)
+		coins_earned_label.text = "+%d COINS EARNED! (DOUBLED)" % (_finish_coins * 2)
+		_double_btn.text = "✓ COINS DOUBLED!"
+		_double_btn.disabled = true
+	elif purpose == "revive" and not _revived:
+		_revived = true
+		_revive_btn.text = "✓ REVIVED!"
+		hide_menu()
+		restart_requested.emit()
+
+
+func _on_rewarded_failed(purpose: String, _reason: String) -> void:
+	if purpose == "double_coins" and not _doubled:
+		_double_btn.disabled = false
+		_double_btn.text = "▶ WATCH VIDEO — DOUBLE TO +%d COINS" % (_finish_coins * 2)
+	elif purpose == "revive" and not _revived:
+		_revive_btn.disabled = false
+		_revive_btn.text = "▶ WATCH VIDEO — REVIVE & RACE AGAIN"

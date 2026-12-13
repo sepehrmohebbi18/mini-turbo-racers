@@ -1,0 +1,13 @@
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.android'
+}
+android {
+    namespace 'ir.appwebino.miniturboracers.tapsell'
+    compileSdk 35
+    defaultConfig { minSdk 24 }
+}
+dependencies {
+    implementation 'org.godotengine:godot:4.7.2.stable'
+    implementation 'ir.tapsell.sdk:tapsell-sdk-android:4.9.5'
+}

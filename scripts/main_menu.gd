@@ -576,18 +576,22 @@ func _process(delta: float) -> void:
 		cam.position = _cam_base_pos + Vector3(sin(_time * 0.35) * 0.22, sin(_time * 0.55) * 0.07, 0.0)
 
 
+const SHOWCASE_CAR_ID := "flash_buggy"
+
 func _refresh_all() -> void:
-	var cdata := GameState.get_car_data(GameState.selected_car_id)
+	# Main-menu hero is always Flash Buggy (Sepehr's pick), regardless of
+	# the player's selected/equipped car, which stays untouched for races.
+	var cdata := GameState.get_car_data(SHOWCASE_CAR_ID)
 	CarVisuals.apply_car_appearance(
 		car_body, wheels, cdata,
-		GameState.equipped_paint, GameState.equipped_topper, GameState.equipped_trail
+		"default", "none", "none"
 	)
 	coin_label.text = "%d" % GameState.coins
 	if _steer_mode_lbl:
 		_steer_mode_lbl.text = "TOUCH: " + GameState.steering_mode.to_upper()
 	else:
 		steer_mode_button.text = "TOUCH: " + GameState.steering_mode.to_upper()
-	best_time_label.text = str(cdata.get("name", "Turbo Zip"))
+	best_time_label.text = str(cdata.get("name", "Flash Buggy"))
 
 
 func _on_race_pressed() -> void:

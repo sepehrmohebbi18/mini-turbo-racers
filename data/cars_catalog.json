@@ -1,0 +1,883 @@
+{
+  "cars": [
+    {
+      "id": "turbo_zip",
+      "name": "Turbo Zip",
+      "archetype": "Speedster",
+      "price": 0,
+      "body": "#F0242E",
+      "accent": "#FFC714",
+      "wheel": "#FFE040",
+      "scale": [
+        1.0,
+        0.96,
+        1.04
+      ],
+      "stats": {
+        "top_speed": 78,
+        "accel": 76,
+        "handling": 72,
+        "stability": 66,
+        "weight": 55
+      }
+    },
+    {
+      "id": "comet_mini",
+      "name": "Comet Mini",
+      "archetype": "Speedster",
+      "price": 180,
+      "body": "#1C8CFF",
+      "accent": "#FFFFFF",
+      "wheel": "#38D4FF",
+      "scale": [
+        0.98,
+        0.92,
+        1.08
+      ],
+      "stats": {
+        "top_speed": 84,
+        "accel": 78,
+        "handling": 70,
+        "stability": 64,
+        "weight": 52
+      }
+    },
+    {
+      "id": "neon_dart",
+      "name": "Neon Dart",
+      "archetype": "Speedster",
+      "price": 240,
+      "body": "#00E699",
+      "accent": "#182438",
+      "wheel": "#00FFB3",
+      "scale": [
+        0.95,
+        0.88,
+        1.12
+      ],
+      "stats": {
+        "top_speed": 88,
+        "accel": 80,
+        "handling": 74,
+        "stability": 60,
+        "weight": 48
+      }
+    },
+    {
+      "id": "pocket_rocket",
+      "name": "Pocket Rocket",
+      "archetype": "Speedster",
+      "price": 320,
+      "body": "#FF551A",
+      "accent": "#FFE64D",
+      "wheel": "#FFAA22",
+      "scale": [
+        0.96,
+        0.9,
+        1.1
+      ],
+      "stats": {
+        "top_speed": 91,
+        "accel": 85,
+        "handling": 68,
+        "stability": 62,
+        "weight": 54
+      }
+    },
+    {
+      "id": "flash_buggy",
+      "name": "Flash Buggy",
+      "archetype": "Speedster",
+      "price": 380,
+      "body": "#FFCC00",
+      "accent": "#E62222",
+      "wheel": "#FFFFFF",
+      "scale": [
+        1.02,
+        0.94,
+        1.02
+      ],
+      "stats": {
+        "top_speed": 86,
+        "accel": 88,
+        "handling": 76,
+        "stability": 65,
+        "weight": 50
+      }
+    },
+    {
+      "id": "volt_racer",
+      "name": "Volt Racer",
+      "archetype": "Speedster",
+      "price": 450,
+      "body": "#7A33FF",
+      "accent": "#33F2FF",
+      "wheel": "#33F2FF",
+      "scale": [
+        0.97,
+        0.9,
+        1.09
+      ],
+      "stats": {
+        "top_speed": 93,
+        "accel": 84,
+        "handling": 75,
+        "stability": 64,
+        "weight": 52
+      }
+    },
+    {
+      "id": "laser_coupe",
+      "name": "Laser Coupe",
+      "archetype": "Speedster",
+      "price": 520,
+      "body": "#FF2E88",
+      "accent": "#FFF066",
+      "wheel": "#FF80C0",
+      "scale": [
+        0.96,
+        0.86,
+        1.14
+      ],
+      "stats": {
+        "top_speed": 95,
+        "accel": 82,
+        "handling": 78,
+        "stability": 62,
+        "weight": 49
+      }
+    },
+    {
+      "id": "hyper_streak",
+      "name": "Hyper Streak",
+      "archetype": "Speedster",
+      "price": 650,
+      "body": "#F8F8FF",
+      "accent": "#FF2442",
+      "wheel": "#FFD633",
+      "scale": [
+        0.98,
+        0.88,
+        1.15
+      ],
+      "stats": {
+        "top_speed": 98,
+        "accel": 90,
+        "handling": 76,
+        "stability": 66,
+        "weight": 54
+      }
+    },
+    {
+      "id": "mud_hopper",
+      "name": "Mud Hopper",
+      "archetype": "Off-Roader",
+      "price": 150,
+      "body": "#2EB845",
+      "accent": "#FFD426",
+      "wheel": "#FF9922",
+      "scale": [
+        1.08,
+        1.14,
+        1.0
+      ],
+      "stats": {
+        "top_speed": 72,
+        "accel": 76,
+        "handling": 74,
+        "stability": 88,
+        "weight": 72
+      }
+    },
+    {
+      "id": "dune_chomp",
+      "name": "Dune Chomp",
+      "archetype": "Off-Roader",
+      "price": 210,
+      "body": "#F29C1F",
+      "accent": "#2E241C",
+      "wheel": "#FFE066",
+      "scale": [
+        1.1,
+        1.16,
+        1.02
+      ],
+      "stats": {
+        "top_speed": 75,
+        "accel": 78,
+        "handling": 72,
+        "stability": 90,
+        "weight": 74
+      }
+    },
+    {
+      "id": "tread_tike",
+      "name": "Tread Tike",
+      "archetype": "Off-Roader",
+      "price": 260,
+      "body": "#3D73DD",
+      "accent": "#FFDD33",
+      "wheel": "#66D9FF",
+      "scale": [
+        1.12,
+        1.15,
+        0.98
+      ],
+      "stats": {
+        "top_speed": 74,
+        "accel": 80,
+        "handling": 76,
+        "stability": 92,
+        "weight": 76
+      }
+    },
+    {
+      "id": "baja_cub",
+      "name": "Baja Cub",
+      "archetype": "Off-Roader",
+      "price": 320,
+      "body": "#E6402E",
+      "accent": "#F7F4E8",
+      "wheel": "#FFD24D",
+      "scale": [
+        1.08,
+        1.12,
+        1.04
+      ],
+      "stats": {
+        "top_speed": 79,
+        "accel": 82,
+        "handling": 75,
+        "stability": 89,
+        "weight": 70
+      }
+    },
+    {
+      "id": "pebble_crawler",
+      "name": "Pebble Crawler",
+      "archetype": "Off-Roader",
+      "price": 380,
+      "body": "#8C6239",
+      "accent": "#66E04D",
+      "wheel": "#99FF66",
+      "scale": [
+        1.14,
+        1.18,
+        0.96
+      ],
+      "stats": {
+        "top_speed": 73,
+        "accel": 79,
+        "handling": 78,
+        "stability": 95,
+        "weight": 78
+      }
+    },
+    {
+      "id": "swamp_bug",
+      "name": "Swamp Bug",
+      "archetype": "Off-Roader",
+      "price": 440,
+      "body": "#4CAF50",
+      "accent": "#A3E635",
+      "wheel": "#D9F99D",
+      "scale": [
+        1.1,
+        1.16,
+        1.0
+      ],
+      "stats": {
+        "top_speed": 78,
+        "accel": 84,
+        "handling": 80,
+        "stability": 93,
+        "weight": 72
+      }
+    },
+    {
+      "id": "trail_rover",
+      "name": "Trail Rover",
+      "archetype": "Off-Roader",
+      "price": 510,
+      "body": "#1FA6A6",
+      "accent": "#FF8C33",
+      "wheel": "#FFCC66",
+      "scale": [
+        1.12,
+        1.15,
+        1.04
+      ],
+      "stats": {
+        "top_speed": 82,
+        "accel": 83,
+        "handling": 78,
+        "stability": 94,
+        "weight": 76
+      }
+    },
+    {
+      "id": "canyon_kid",
+      "name": "Canyon Kid",
+      "archetype": "Off-Roader",
+      "price": 600,
+      "body": "#D94E28",
+      "accent": "#FFCC33",
+      "wheel": "#FFF2AA",
+      "scale": [
+        1.14,
+        1.18,
+        1.05
+      ],
+      "stats": {
+        "top_speed": 85,
+        "accel": 86,
+        "handling": 80,
+        "stability": 96,
+        "weight": 78
+      }
+    },
+    {
+      "id": "bumper_tank",
+      "name": "Bumper Tank",
+      "archetype": "Brawler",
+      "price": 170,
+      "body": "#455A64",
+      "accent": "#FF9800",
+      "wheel": "#FFB74D",
+      "scale": [
+        1.18,
+        1.1,
+        1.06
+      ],
+      "stats": {
+        "top_speed": 72,
+        "accel": 68,
+        "handling": 64,
+        "stability": 84,
+        "weight": 92
+      }
+    },
+    {
+      "id": "chonk_crusher",
+      "name": "Chonk Crusher",
+      "archetype": "Brawler",
+      "price": 240,
+      "body": "#C62828",
+      "accent": "#FFD600",
+      "wheel": "#FFEA00",
+      "scale": [
+        1.22,
+        1.14,
+        1.04
+      ],
+      "stats": {
+        "top_speed": 74,
+        "accel": 70,
+        "handling": 62,
+        "stability": 86,
+        "weight": 95
+      }
+    },
+    {
+      "id": "brick_rammer",
+      "name": "Brick Rammer",
+      "archetype": "Brawler",
+      "price": 300,
+      "body": "#1565C0",
+      "accent": "#FF5252",
+      "wheel": "#FFD740",
+      "scale": [
+        1.2,
+        1.12,
+        1.08
+      ],
+      "stats": {
+        "top_speed": 77,
+        "accel": 72,
+        "handling": 66,
+        "stability": 85,
+        "weight": 90
+      }
+    },
+    {
+      "id": "tin_dozer",
+      "name": "Tin Dozer",
+      "archetype": "Brawler",
+      "price": 370,
+      "body": "#FFB300",
+      "accent": "#263238",
+      "wheel": "#FFCA28",
+      "scale": [
+        1.24,
+        1.16,
+        1.04
+      ],
+      "stats": {
+        "top_speed": 75,
+        "accel": 74,
+        "handling": 64,
+        "stability": 88,
+        "weight": 96
+      }
+    },
+    {
+      "id": "mega_block",
+      "name": "Mega Block",
+      "archetype": "Brawler",
+      "price": 440,
+      "body": "#2E7D32",
+      "accent": "#FFEB3B",
+      "wheel": "#AEEA00",
+      "scale": [
+        1.2,
+        1.18,
+        1.02
+      ],
+      "stats": {
+        "top_speed": 78,
+        "accel": 76,
+        "handling": 68,
+        "stability": 90,
+        "weight": 94
+      }
+    },
+    {
+      "id": "anvil_kart",
+      "name": "Anvil Kart",
+      "archetype": "Brawler",
+      "price": 520,
+      "body": "#5E35B1",
+      "accent": "#FFAB00",
+      "wheel": "#FFD740",
+      "scale": [
+        1.22,
+        1.12,
+        1.08
+      ],
+      "stats": {
+        "top_speed": 82,
+        "accel": 78,
+        "handling": 68,
+        "stability": 89,
+        "weight": 97
+      }
+    },
+    {
+      "id": "basher_bot",
+      "name": "Basher Bot",
+      "archetype": "Brawler",
+      "price": 620,
+      "body": "#00838F",
+      "accent": "#FF6E40",
+      "wheel": "#40C4FF",
+      "scale": [
+        1.24,
+        1.16,
+        1.08
+      ],
+      "stats": {
+        "top_speed": 84,
+        "accel": 80,
+        "handling": 70,
+        "stability": 92,
+        "weight": 99
+      }
+    },
+    {
+      "id": "spring_bean",
+      "name": "Spring Bean",
+      "archetype": "Trickster",
+      "price": 160,
+      "body": "#FF66B2",
+      "accent": "#66FFFF",
+      "wheel": "#FFEE58",
+      "scale": [
+        0.94,
+        1.06,
+        0.92
+      ],
+      "stats": {
+        "top_speed": 75,
+        "accel": 84,
+        "handling": 90,
+        "stability": 78,
+        "weight": 52
+      }
+    },
+    {
+      "id": "spin_top",
+      "name": "Spin Top",
+      "archetype": "Trickster",
+      "price": 230,
+      "body": "#26C6DA",
+      "accent": "#FF4081",
+      "wheel": "#80DEEA",
+      "scale": [
+        0.96,
+        1.02,
+        0.9
+      ],
+      "stats": {
+        "top_speed": 78,
+        "accel": 86,
+        "handling": 92,
+        "stability": 76,
+        "weight": 50
+      }
+    },
+    {
+      "id": "bounce_beetle",
+      "name": "Bounce Beetle",
+      "archetype": "Trickster",
+      "price": 290,
+      "body": "#AB47BC",
+      "accent": "#FFEE58",
+      "wheel": "#EA80FC",
+      "scale": [
+        0.98,
+        1.08,
+        0.92
+      ],
+      "stats": {
+        "top_speed": 77,
+        "accel": 88,
+        "handling": 91,
+        "stability": 82,
+        "weight": 54
+      }
+    },
+    {
+      "id": "flipster",
+      "name": "Flipster",
+      "archetype": "Trickster",
+      "price": 360,
+      "body": "#FF7043",
+      "accent": "#40C4FF",
+      "wheel": "#FFAB91",
+      "scale": [
+        0.95,
+        1.04,
+        0.94
+      ],
+      "stats": {
+        "top_speed": 82,
+        "accel": 88,
+        "handling": 94,
+        "stability": 80,
+        "weight": 50
+      }
+    },
+    {
+      "id": "yoyo_dash",
+      "name": "Yo-Yo Dash",
+      "archetype": "Trickster",
+      "price": 430,
+      "body": "#EC407A",
+      "accent": "#B2FF59",
+      "wheel": "#F48FB1",
+      "scale": [
+        0.92,
+        1.04,
+        0.92
+      ],
+      "stats": {
+        "top_speed": 84,
+        "accel": 90,
+        "handling": 95,
+        "stability": 81,
+        "weight": 48
+      }
+    },
+    {
+      "id": "popup_van",
+      "name": "Pop-Up Van",
+      "archetype": "Trickster",
+      "price": 500,
+      "body": "#42A5F5",
+      "accent": "#FFD54F",
+      "wheel": "#FFF59D",
+      "scale": [
+        1.02,
+        1.12,
+        0.96
+      ],
+      "stats": {
+        "top_speed": 83,
+        "accel": 89,
+        "handling": 93,
+        "stability": 86,
+        "weight": 58
+      }
+    },
+    {
+      "id": "jester_zip",
+      "name": "Jester Zip",
+      "archetype": "Trickster",
+      "price": 620,
+      "body": "#7E57C2",
+      "accent": "#00E676",
+      "wheel": "#FFD740",
+      "scale": [
+        0.96,
+        1.06,
+        0.94
+      ],
+      "stats": {
+        "top_speed": 88,
+        "accel": 93,
+        "handling": 98,
+        "stability": 84,
+        "weight": 52
+      }
+    }
+  ],
+  "cosmetics": {
+    "paints": [
+      {
+        "id": "default",
+        "name": "Factory Paint",
+        "price": 0,
+        "color": ""
+      },
+      {
+        "id": "cherry_gloss",
+        "name": "Cherry Gloss",
+        "price": 90,
+        "color": "#E61938"
+      },
+      {
+        "id": "bubblegum",
+        "name": "Bubblegum Pop",
+        "price": 110,
+        "color": "#FF5EB8"
+      },
+      {
+        "id": "mint_frost",
+        "name": "Mint Frost",
+        "price": 110,
+        "color": "#3CE6B5"
+      },
+      {
+        "id": "gold_trophy",
+        "name": "Gold Trophy",
+        "price": 220,
+        "color": "#FFD026"
+      },
+      {
+        "id": "midnight_neon",
+        "name": "Midnight Neon",
+        "price": 180,
+        "color": "#2A245E"
+      }
+    ],
+    "toppers": [
+      {
+        "id": "none",
+        "name": "No Topper",
+        "price": 0
+      },
+      {
+        "id": "googly_eyes",
+        "name": "Googly Eyes",
+        "price": 100
+      },
+      {
+        "id": "spring_antenna",
+        "name": "Spring Antenna",
+        "price": 120
+      },
+      {
+        "id": "propeller_hat",
+        "name": "Propeller Cap",
+        "price": 160
+      },
+      {
+        "id": "toy_crown",
+        "name": "Toy Crown",
+        "price": 240
+      }
+    ],
+    "trails": [
+      {
+        "id": "none",
+        "name": "Standard Exhaust",
+        "price": 0
+      },
+      {
+        "id": "rainbow",
+        "name": "Rainbow Trail",
+        "price": 140
+      },
+      {
+        "id": "stars",
+        "name": "Golden Stars",
+        "price": 160
+      },
+      {
+        "id": "bubbles",
+        "name": "Soap Bubbles",
+        "price": 130
+      }
+    ]
+  },
+  "abilities": [
+    {
+      "id": "coin_magnet",
+      "name": "Coin Magnet",
+      "kind": "Passive",
+      "price": 120,
+      "upgrade_costs": [
+        150,
+        260
+      ],
+      "desc": "Automatically pulls nearby Gold Coins right into your car!"
+    },
+    {
+      "id": "double_drift",
+      "name": "Double Drift Charge",
+      "kind": "Passive",
+      "price": 160,
+      "upgrade_costs": [
+        180,
+        300
+      ],
+      "desc": "Charges Drift Turbo and Hyper Toy Overcharge 1.6x-2.0x faster!"
+    },
+    {
+      "id": "super_hop",
+      "name": "Super Hop",
+      "kind": "Active",
+      "price": 140,
+      "upgrade_costs": [
+        160,
+        280
+      ],
+      "desc": "Press Q / Ability button to leap over hazards and chain landing boosts!"
+    },
+    {
+      "id": "quick_repair",
+      "name": "Quick Repair",
+      "kind": "Active",
+      "price": 150,
+      "upgrade_costs": [
+        170,
+        290
+      ],
+      "desc": "Press Q / Ability button to clear spin-outs/slows with a mini burst!"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "forest",
+      "name": "Emerald Forest",
+      "subtitle": "Sunlit pine trails, wooden fences & forest rally obstacles",
+      "event_name": "Lap 2: Timber Log Slide!",
+      "scene": "res://scenes/track_race.tscn",
+      "road_glb": "res://assets/models/track_backyard_road.glb",
+      "env_glb": "res://assets/models/track_forest_env.glb",
+      "road_tex": "res://assets/textures/road_forest.jpg",
+      "waypoints": "res://assets/models/waypoints_backyard.json",
+      "sky_color": "#7ACDF8",
+      "road_tint": "#F4F6F2",
+      "accent_color": "#44E066"
+    },
+    {
+      "id": "mountain",
+      "name": "Alpine Mountain Pass",
+      "subtitle": "Rocky cliffs, snow peaks, guardrails & rockfall curves",
+      "event_name": "Lap 2: Alpine Rockfall!",
+      "scene": "res://scenes/track_race.tscn",
+      "road_glb": "res://assets/models/track_kitchen_road.glb",
+      "env_glb": "res://assets/models/track_mountain_env.glb",
+      "road_tex": "res://assets/textures/road_mountain.jpg",
+      "waypoints": "res://assets/models/waypoints_kitchen.json",
+      "sky_color": "#8CC6F8",
+      "road_tint": "#EDF2F8",
+      "accent_color": "#38BDF8"
+    },
+    {
+      "id": "volcano",
+      "name": "Molten Lava Cavern",
+      "subtitle": "Underground lava rivers, stalagmites & ember glow",
+      "event_name": "Lap 2: Molten Lava Rock Eruption!",
+      "scene": "res://scenes/track_race.tscn",
+      "road_glb": "res://assets/models/track_volcano_road.glb",
+      "env_glb": "",
+      "road_tex": "res://assets/textures/road_lava.jpg",
+      "waypoints": "res://assets/models/waypoints_volcano.json",
+      "sky_color": "#200C10",
+      "road_tint": "#E8E2E4",
+      "accent_color": "#FF6428"
+    },
+    {
+      "id": "bedroom",
+      "name": "Giant Kids' Bedroom",
+      "subtitle": "Elevated desk & bookshelf stunt loop",
+      "event_name": "Lap 2: Toy Block Avalanche!",
+      "scene": "res://scenes/track_race.tscn",
+      "road_glb": "res://assets/models/bedroom_track_road.glb",
+      "env_glb": "res://assets/models/bedroom_environment.glb",
+      "road_tex": "res://assets/textures/track_surface.jpg",
+      "waypoints": "res://assets/models/track_waypoints.json",
+      "sky_color": "#9ECEF5",
+      "road_tint": "#F2F5FA",
+      "accent_color": "#FFCC24"
+    },
+    {
+      "id": "beach",
+      "name": "Sandy Beach",
+      "subtitle": "Golden sands, palm huts, turquoise waves & beach hazards",
+      "event_name": "Lap 2: High Tide Wave!",
+      "scene": "res://scenes/track_race.tscn",
+      "road_glb": "res://assets/models/track_beach_road.glb",
+      "env_glb": "res://assets/models/track_beach_env.glb",
+      "road_tex": "res://assets/textures/road_beach.jpg",
+      "waypoints": "res://assets/models/waypoints_beach.json",
+      "sky_color": "#58C8FF",
+      "road_tint": "#FAF6EE",
+      "accent_color": "#FF8C33"
+    },
+    {
+      "id": "freezer",
+      "name": "Frostbite Circuit",
+      "subtitle": "Snowy pines, ice cliffs, frozen lake & aurora sky",
+      "event_name": "Lap 2: Glacial Icefall!",
+      "scene": "res://scenes/track_race.tscn",
+      "road_glb": "res://assets/models/track_freezer_road.glb",
+      "env_glb": "res://assets/models/track_freezer_env.glb",
+      "road_tex": "res://assets/textures/road_freezer.jpg",
+      "waypoints": "res://assets/models/waypoints_freezer.json",
+      "sky_color": "#64A8E0",
+      "road_tint": "#EDF6FF",
+      "accent_color": "#22D3EE"
+    },
+    {
+      "id": "neon",
+      "name": "Neon City Nights",
+      "subtitle": "Lit skyscrapers, neon signs & wet midnight highways",
+      "event_name": "Lap 2: Midnight Roadwork Surge!",
+      "scene": "res://scenes/track_race.tscn",
+      "road_glb": "res://assets/models/track_kitchen_road.glb",
+      "env_glb": "",
+      "road_tex": "res://assets/textures/road_neon.jpg",
+      "waypoints": "res://assets/models/waypoints_kitchen.json",
+      "sky_color": "#0B1028",
+      "road_tint": "#DCE8FA",
+      "accent_color": "#FF36E8"
+    },
+    {
+      "id": "kitchen",
+      "name": "Giant Kitchen Counter",
+      "subtitle": "Hand-painted ceramic tile circuit & kitchen tabletop loop",
+      "event_name": "Lap 2: Kitchen Rush!",
+      "scene": "res://scenes/track_race.tscn",
+      "road_glb": "res://assets/models/track_kitchen_road.glb",
+      "env_glb": "res://assets/models/track_kitchen_env.glb",
+      "road_tex": "res://assets/textures/road_kitchen.jpg",
+      "waypoints": "res://assets/models/waypoints_kitchen.json",
+      "sky_color": "#FFF2DC",
+      "road_tint": "#FFFFFF",
+      "accent_color": "#F59E0B"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/gold_coin.gd" id="1_gc"]
+[ext_resource type="PackedScene" path="res://assets/models/gold_coin.glb" id="2_coin"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_coin"]
+radius = 1.05
+
+[node name="GoldCoin" type="Area3D" groups=["pf_entity"]]
+script = ExtResource("1_gc")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.72, 0)
+shape = SubResource("SphereShape3D_coin")
+
+[node name="CoinMesh" parent="." instance=ExtResource("2_coin")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.72, 0)

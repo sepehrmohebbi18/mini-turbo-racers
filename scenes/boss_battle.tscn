@@ -1,0 +1,165 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://scripts/boss_battle.gd" id="1_bb"]
+[ext_resource type="PackedScene" path="res://scenes/vehicle/toy_car.tscn" id="2_car"]
+[ext_resource type="Script" path="res://scripts/camera_follow.gd" id="3_cam"]
+[ext_resource type="PackedScene" path="res://ui/hud.tscn" id="4_hud"]
+[ext_resource type="PackedScene" path="res://ui/pause_menu.tscn" id="5_pm"]
+
+[sub_resource type="Environment" id="Environment_boss"]
+background_mode = 1
+background_color = Color(0.24, 0.16, 0.34, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.95, 0.90, 0.85, 1)
+ambient_light_energy = 0.36
+tonemap_mode = 4
+tonemap_exposure = 0.90
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_floor"]
+height = 2.0
+radius = 34.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
+albedo_color = Color(0.22, 0.28, 0.42, 1)
+roughness = 0.26
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_floor"]
+material = SubResource("StandardMaterial3D_floor")
+top_radius = 34.0
+bottom_radius = 34.5
+height = 2.0
+radial_segments = 48
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_boss_body"]
+albedo_color = Color(0.92, 0.20, 0.24, 1)
+roughness = 0.18
+clearcoat_enabled = true
+clearcoat = 0.65
+
+[sub_resource type="BoxMesh" id="BoxMesh_boss_body"]
+material = SubResource("StandardMaterial3D_boss_body")
+size = Vector3(6.8, 7.6, 5.4)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_boss_core"]
+albedo_color = Color(0.22, 0.96, 1.0, 1)
+emission_enabled = true
+emission = Color(0.18, 0.92, 1.0, 1)
+emission_energy_multiplier = 2.2
+
+[sub_resource type="SphereMesh" id="SphereMesh_core"]
+material = SubResource("StandardMaterial3D_boss_core")
+radius = 2.1
+height = 4.2
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_wp"]
+radius = 3.6
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_key"]
+albedo_color = Color(1.0, 0.82, 0.16, 1)
+metallic = 0.8
+roughness = 0.2
+
+[sub_resource type="TorusMesh" id="TorusMesh_key"]
+material = SubResource("StandardMaterial3D_key")
+inner_radius = 1.2
+outer_radius = 1.9
+
+[node name="BossBattle" type="Node3D" groups=["pf_scene"]]
+script = ExtResource("1_bb")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_boss")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 20, 50, 20)
+light_energy = 0.88
+shadow_enabled = true
+
+[node name="ArenaFloor" type="StaticBody3D" parent="."]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ArenaFloor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.0, 0)
+shape = SubResource("CylinderShape3D_floor")
+
+[node name="FloorMesh" type="MeshInstance3D" parent="ArenaFloor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.0, 0)
+mesh = SubResource("CylinderMesh_floor")
+
+[node name="BossRoot" type="Node3D" parent="."]
+
+[node name="BodyMesh" type="MeshInstance3D" parent="BossRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.2, 0)
+mesh = SubResource("BoxMesh_boss_body")
+
+[node name="CoreMesh" type="MeshInstance3D" parent="BossRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.4, 2.2)
+mesh = SubResource("SphereMesh_core")
+
+[node name="WeakPointArea" type="Area3D" parent="BossRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.6, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BossRoot/WeakPointArea"]
+shape = SubResource("SphereShape3D_wp")
+
+[node name="WindUpKey" type="Node3D" parent="BossRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.2, -3.5)
+
+[node name="KeyLoopL" type="MeshInstance3D" parent="BossRoot/WindUpKey"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.6, 0, 0)
+mesh = SubResource("TorusMesh_key")
+
+[node name="KeyLoopR" type="MeshInstance3D" parent="BossRoot/WindUpKey"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.6, 0, 0)
+mesh = SubResource("TorusMesh_key")
+
+[node name="ShockRing" type="MeshInstance3D" parent="BossRoot"]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+mesh = SubResource("TorusMesh_key")
+
+[node name="DynamicHolder" type="Node3D" parent="."]
+
+[node name="ToyCar" parent="." instance=ExtResource("2_car")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 24)
+
+[node name="ChaseCamera" type="Camera3D" parent="."]
+fov = 68.0
+script = ExtResource("3_cam")
+target_path = NodePath("../ToyCar")
+
+[node name="HUD" parent="." instance=ExtResource("4_hud")]
+
+[node name="BossOverlay" type="CanvasLayer" parent="."]
+layer = 12
+
+[node name="Margin" type="MarginContainer" parent="BossOverlay"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 140.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 380
+theme_override_constants/margin_top = 82
+theme_override_constants/margin_right = 380
+
+[node name="TopBox" type="VBoxContainer" parent="BossOverlay/Margin"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="BossTitle" type="Label" parent="BossOverlay/Margin/TopBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.42, 0.18, 1)
+theme_override_colors/font_outline_color = Color(0.06, 0.04, 0.12, 0.95)
+theme_override_constants/outline_size = 5
+text = "GIANT WIND-UP TITAN (CO-OP BOSS)"
+horizontal_alignment = 1
+
+[node name="BossHPBar" type="ProgressBar" parent="BossOverlay/Margin/TopBox"]
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+mouse_filter = 2
+max_value = 200.0
+value = 200.0
+show_percentage = false
+
+[node name="PauseMenu" parent="." instance=ExtResource("5_pm")]

@@ -1,0 +1,98 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/sumo_arena.gd" id="1_sa"]
+[ext_resource type="PackedScene" path="res://scenes/vehicle/toy_car.tscn" id="2_car"]
+[ext_resource type="Script" path="res://scripts/camera_follow.gd" id="3_cam"]
+[ext_resource type="PackedScene" path="res://ui/hud.tscn" id="4_hud"]
+[ext_resource type="PackedScene" path="res://ui/pause_menu.tscn" id="5_pm"]
+
+[sub_resource type="Environment" id="Environment_sumo"]
+background_mode = 1
+background_color = Color(0.56, 0.78, 0.96, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.96, 0.94, 0.88, 1)
+ambient_light_energy = 0.34
+tonemap_mode = 4
+tonemap_exposure = 0.88
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_table"]
+height = 2.0
+radius = 24.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_table"]
+albedo_color = Color(0.84, 0.62, 0.36, 1)
+roughness = 0.32
+clearcoat_enabled = true
+clearcoat = 0.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_table"]
+material = SubResource("StandardMaterial3D_table")
+top_radius = 24.0
+bottom_radius = 24.2
+height = 2.0
+radial_segments = 48
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ring"]
+albedo_color = Color(0.96, 0.24, 0.22, 1)
+roughness = 0.25
+
+[sub_resource type="TorusMesh" id="TorusMesh_ring"]
+material = SubResource("StandardMaterial3D_ring")
+inner_radius = 22.6
+outer_radius = 23.8
+rings = 48
+ring_segments = 12
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_center"]
+albedo_color = Color(1, 0.84, 0.16, 1)
+roughness = 0.25
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_center"]
+material = SubResource("StandardMaterial3D_center")
+top_radius = 6.0
+bottom_radius = 6.0
+height = 0.08
+radial_segments = 32
+
+[node name="SumoArena" type="Node3D" groups=["pf_scene"]]
+script = ExtResource("1_sa")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_sumo")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 20, 45, 20)
+light_energy = 0.82
+shadow_enabled = true
+
+[node name="TableBody" type="StaticBody3D" parent="."]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="TableBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.0, 0)
+shape = SubResource("CylinderShape3D_table")
+
+[node name="TableMesh" type="MeshInstance3D" parent="TableBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.0, 0)
+mesh = SubResource("CylinderMesh_table")
+
+[node name="DangerRing" type="MeshInstance3D" parent="TableBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+mesh = SubResource("TorusMesh_ring")
+
+[node name="CenterCircle" type="MeshInstance3D" parent="TableBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+mesh = SubResource("CylinderMesh_center")
+
+[node name="DynamicHolder" type="Node3D" parent="."]
+
+[node name="ToyCar" parent="." instance=ExtResource("2_car")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 1.2, 0)
+
+[node name="ChaseCamera" type="Camera3D" parent="."]
+fov = 68.0
+script = ExtResource("3_cam")
+target_path = NodePath("../ToyCar")
+
+[node name="HUD" parent="." instance=ExtResource("4_hud")]
+
+[node name="PauseMenu" parent="." instance=ExtResource("5_pm")]

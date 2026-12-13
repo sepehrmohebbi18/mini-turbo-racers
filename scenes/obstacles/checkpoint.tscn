@@ -1,0 +1,46 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/checkpoint.gd" id="1_cp"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cp"]
+size = Vector3(16.0, 9.0, 4.0)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_post"]
+albedo_color = Color(0.98, 0.98, 1.0, 1)
+roughness = 0.22
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_arch"]
+albedo_color = Color(0.22, 0.88, 0.98, 1)
+roughness = 0.20
+emission_enabled = true
+emission = Color(0.18, 0.82, 0.96, 1)
+emission_energy_multiplier = 0.45
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_post"]
+material = SubResource("StandardMaterial3D_post")
+top_radius = 0.42
+bottom_radius = 0.50
+height = 8.0
+
+[sub_resource type="BoxMesh" id="BoxMesh_bar"]
+size = Vector3(15.6, 1.15, 0.8)
+
+[node name="Checkpoint" type="Area3D" groups=["pf_entity"]]
+script = ExtResource("1_cp")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.5, 0)
+shape = SubResource("BoxShape3D_cp")
+
+[node name="PostL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.6, 4.0, 0)
+mesh = SubResource("CylinderMesh_post")
+
+[node name="PostR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.6, 4.0, 0)
+mesh = SubResource("CylinderMesh_post")
+
+[node name="ArchBar" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 7.8, 0)
+mesh = SubResource("BoxMesh_bar")
+surface_material_override/0 = SubResource("StandardMaterial3D_arch")

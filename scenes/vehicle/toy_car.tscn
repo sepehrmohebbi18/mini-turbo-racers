@@ -1,0 +1,120 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/toy_car.gd" id="1_car"]
+[ext_resource type="PackedScene" path="res://assets/models/toy_car_body.glb" id="2_body"]
+[ext_resource type="PackedScene" path="res://assets/models/toy_car_wheel.glb" id="3_wheel"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(1.5, 0.72, 2.45)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_sparks"]
+direction = Vector3(0, 0.45, 1)
+spread = 38.0
+initial_velocity_min = 4.0
+initial_velocity_max = 9.0
+gravity = Vector3(0, -12, 0)
+scale_min = 0.14
+scale_max = 0.28
+
+[sub_resource type="SphereMesh" id="BoxMesh_spark"]
+radius = 0.11
+height = 0.22
+radial_segments = 8
+rings = 5
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_flame"]
+direction = Vector3(0, 0.08, 1)
+spread = 14.0
+initial_velocity_min = 6.0
+initial_velocity_max = 12.0
+gravity = Vector3(0, 1.5, 0)
+scale_min = 0.25
+scale_max = 0.55
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_flame"]
+shading_mode = 0
+albedo_color = Color(1, 0.62, 0.12, 1)
+emission_enabled = true
+emission = Color(1, 0.48, 0.06, 1)
+emission_energy_multiplier = 2.4
+
+[sub_resource type="SphereMesh" id="SphereMesh_flame"]
+material = SubResource("StandardMaterial3D_flame")
+radius = 0.22
+height = 0.44
+radial_segments = 8
+rings = 6
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_car"]
+friction = 0.08
+bounce = 0.12
+
+[node name="ToyCar" type="RigidBody3D" groups=["pf_entity", "player_car"]]
+collision_layer = 1
+collision_mask = 3
+physics_material_override = SubResource("PhysicsMaterial_car")
+gravity_scale = 2.6
+can_sleep = false
+linear_damp = 0.18
+angular_damp = 3.8
+script = ExtResource("1_car")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+shape = SubResource("BoxShape3D_body")
+
+[node name="BodyPivot" type="Node3D" parent="."]
+
+[node name="CarBodyMesh" parent="BodyPivot" instance=ExtResource("2_body")]
+
+[node name="DriftSparks" type="GPUParticles3D" parent="BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.18, 1.15)
+emitting = false
+amount = 28
+lifetime = 0.32
+process_material = SubResource("ParticleProcessMaterial_sparks")
+draw_pass_1 = SubResource("BoxMesh_spark")
+
+[node name="BoostFlames" type="GPUParticles3D" parent="BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.32, 1.38)
+emitting = false
+amount = 24
+lifetime = 0.24
+process_material = SubResource("ParticleProcessMaterial_flame")
+draw_pass_1 = SubResource("SphereMesh_flame")
+
+[node name="Wheels" type="Node3D" parent="."]
+
+[node name="WheelFL" parent="Wheels" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.82, 0.42, -0.78)
+
+[node name="WheelFR" parent="Wheels" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.82, 0.42, -0.78)
+
+[node name="WheelRL" parent="Wheels" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.84, 0.42, 0.78)
+
+[node name="WheelRR" parent="Wheels" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.84, 0.42, 0.78)
+
+[node name="SuspensionRays" type="Node3D" parent="."]
+
+[node name="RayFL" type="RayCast3D" parent="SuspensionRays"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.76, 0.52, -0.78)
+target_position = Vector3(0, -1.25, 0)
+collision_mask = 1
+
+[node name="RayFR" type="RayCast3D" parent="SuspensionRays"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.76, 0.52, -0.78)
+target_position = Vector3(0, -1.25, 0)
+collision_mask = 1
+
+[node name="RayRL" type="RayCast3D" parent="SuspensionRays"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.76, 0.52, 0.78)
+target_position = Vector3(0, -1.25, 0)
+collision_mask = 1
+
+[node name="RayRR" type="RayCast3D" parent="SuspensionRays"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.76, 0.52, 0.78)
+target_position = Vector3(0, -1.25, 0)
+collision_mask = 1

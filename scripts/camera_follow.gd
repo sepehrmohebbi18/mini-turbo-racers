@@ -1,0 +1,177 @@
+extends Camera3D
+
+@export var target_path: NodePath
+@export var follow_distance: float = 6.8
+@export var follow_height: float = 3.35
+@export var look_ahead: float = 6.2
+@export var position_smooth: float = 10.5
+@export var rotation_smooth: float = 8.5
+@export var base_fov: float = 65.0
+@export var boost_fov: float = 78.0
+
+var _target: Node3D
+var _smoothed_forward: Vector3 = Vector3.FORWARD
+var _boost_kick: float = 0.0
+var looking_back: bool = false
+var _was_looking_back: bool = false
+
+
+func trigger_boost_kick(strength: float = 1.0) -> void:
+	_boost_kick = maxf(_boost_kick, clampf(strength, 0.4, 1.35))
+
+
+func _ready() -> void:
+	if target_path != NodePath():
+		_target = get_node_or_null(target_path)
+	if _target:
+		_smoothed_forward = (-_target.global_transform.basis.z)
+		_smoothed_forward.y = 0.0
+		if _smoothed_forward.length_squared() < 0.001:
+			_smoothed_forward = Vector3.FORWARD
+		_smoothed_forward = _smoothed_forward.normalized()
+		snap_to_target()
+
+
+func snap_to_target() -> void:
+	if _target == null:
+		return
+	var fwd := -_target.global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() > 0.001:
+		_smoothed_forward = fwd.normalized()
+	global_position = _target.global_position - _smoothed_forward * follow_distance + Vector3.UP * follow_height
+	look_at(_target.global_position + _smoothed_forward * look_ahead + Vector3.UP * 0.95, Vector3.UP)
+
+
+func _physics_process(delta: float) -> void:
+	if _target == null:
+		return
+
+	_boost_kick = maxf(0.0, _boost_kick - delta * 2.4)
+
+	var car_fwd := -_target.global_transform.basis.z
+	var flat_fwd := Vector3(car_fwd.x, 0.0, car_fwd.z)
+	if flat_fwd.length_squared() > 0.01:
+		flat_fwd = flat_fwd.normalized()
+		_smoothed_forward = _smoothed_forward.slerp(flat_fwd, clampf(delta * rotation_smooth, 0.0, 1.0)).normalized()
+
+	var view_dir := -_smoothed_forward if looking_back else _smoothed_forward
+	var pivot := _target.global_position + Vector3.UP * 1.25
+	var eff_dist := follow_distance + _boost_kick * 1.05
+	var desired_pos := _target.global_position - view_dir * eff_dist + Vector3.UP * follow_height
+
+	# Occlusion prevention: pull camera inside barriers/walls/cliffs so nothing blocks the player car or road
+	var space := get_world_3d().direct_space_state
+	if space:
+		var exclude_rids: Array[RID] = []
+		if _target is CollisionObject3D:
+			exclude_rids.append((_target as CollisionObject3D).get_rid())
+		for ai_node in get_tree().get_nodes_in_group("ai_car"):
+			if ai_node is CollisionObject3D:
+				exclude_rids.append((ai_node as CollisionObject3D).get_rid())
+		var cam_right := _smoothed_forward.cross(Vector3.UP).normalized()
+		var best_t := 1.0
+		for side_off: float in [0.0, -0.55, 0.55]:
+			var test_to: Vector3 = desired_pos + cam_right * side_off
+			var q := PhysicsRayQueryParameters3D.create(pivot, test_to, 3)
+			q.exclude = exclude_rids
+			q.collide_with_areas = false
+			q.collide_with_bodies = true
+			var hit := space.intersect_ray(q)
+			if not hit.is_empty():
+				var hit_pos: Vector3 = hit["position"]
+				var full_dist := pivot.distance_to(test_to)
+				var hit_dist := pivot.distance_to(hit_pos)
+				if full_dist > 0.01:
+					var t := clampf((hit_dist - 0.55) / full_dist, 0.36, 1.0)
+					best_t = minf(best_t, t)
+		if best_t < 0.999:
+			desired_pos = pivot.lerp(desired_pos, best_t)
+			# Lift slightly when pulled closer so the road ahead stays clearly visible
+			desired_pos.y = maxf(desired_pos.y, _target.global_position.y + 2.45)
+
+	# Opponent car separation & sightline clearance: prevent rivals from filling/blocking the view or clipping the camera
+	var ai_nodes := get_tree().get_nodes_in_group("ai_car")
+	desired_pos = _apply_opponent_clearance(desired_pos, pivot, ai_nodes)
+
+	desired_pos.y = maxf(desired_pos.y, _target.global_position.y + 2.15)
+	var toggled_flip := (looking_back != _was_looking_back)
+	_was_looking_back = looking_back
+	var pos_alpha := 1.0 if toggled_flip else clampf(delta * position_smooth, 0.0, 1.0)
+	var next_pos := global_position.lerp(desired_pos, pos_alpha)
+
+	# Hard post-lerp minimum separation so fast-moving rivals can never clip into the camera lens
+	next_pos = _enforce_hard_opponent_bubble(next_pos, ai_nodes)
+	next_pos.y = maxf(next_pos.y, _target.global_position.y + 2.05)
+	global_position = next_pos
+
+	var look_pt := _target.global_position + view_dir * look_ahead + Vector3.UP * 0.95
+	var desired_basis := global_transform.looking_at(look_pt, Vector3.UP).basis
+	var rot_alpha := 1.0 if toggled_flip else clampf(delta * 11.0, 0.0, 1.0)
+	global_transform.basis = global_transform.basis.slerp(desired_basis, rot_alpha).orthonormalized()
+
+	var target_fov := base_fov + _boost_kick * 5.8
+	if _target.get("boost_timer") != null and float(_target.get("boost_timer")) > 0.0:
+		target_fov = boost_fov + _boost_kick * 4.5
+	elif _target.get("current_speed") != null:
+		var spd := float(_target.get("current_speed"))
+		target_fov = lerpf(base_fov, base_fov + 5.5, clampf(spd / 32.0, 0.0, 1.0)) + _boost_kick * 5.0
+	fov = lerpf(fov, target_fov, clampf(delta * 7.5, 0.0, 1.0))
+
+
+func _apply_opponent_clearance(cam_pos: Vector3, player_pivot: Vector3, ai_nodes: Array) -> Vector3:
+	var result := cam_pos
+	var sight_vec := player_pivot - result
+	var sight_len := sight_vec.length()
+	var sight_dir := sight_vec / sight_len if sight_len > 0.01 else _smoothed_forward
+
+	for ai_node in ai_nodes:
+		if not (ai_node is Node3D) or not is_instance_valid(ai_node):
+			continue
+		var ai_center := (ai_node as Node3D).global_position + Vector3.UP * 0.85
+
+		# 1. Direct proximity bubble around the camera (keep >= 3.9m horizontal clearance or rise cleanly above)
+		var diff := result - ai_center
+		var horiz_dist := Vector2(diff.x, diff.z).length()
+		if horiz_dist < 3.9 and absf(diff.y) < 3.0:
+			var closeness := clampf(1.0 - horiz_dist / 3.9, 0.0, 1.0)
+			result.y = maxf(result.y, ai_center.y + 2.75 + closeness * 1.15)
+			var push_xz := Vector3(diff.x, 0.0, diff.z)
+			if push_xz.length_squared() < 0.01:
+				push_xz = -_smoothed_forward
+			else:
+				push_xz = push_xz.normalized()
+			result += push_xz * (3.9 - horiz_dist) * 0.65
+
+		# 2. Sightline obstruction check: if an opponent sits between camera and player, rise to frame cleanly over it
+		if sight_len > 1.0:
+			var to_ai := ai_center - result
+			var proj := to_ai.dot(sight_dir)
+			if proj > 0.25 and proj < sight_len - 0.6:
+				var closest_pt := result + sight_dir * proj
+				var lat_dist := Vector2(ai_center.x - closest_pt.x, ai_center.z - closest_pt.z).length()
+				var vert_gap := closest_pt.y - ai_center.y
+				if lat_dist < 2.25 and vert_gap < 1.65:
+					var block_factor := clampf(1.0 - lat_dist / 2.25, 0.0, 1.0)
+					result.y = maxf(result.y, ai_center.y + 2.65 + block_factor * 1.25)
+	return result
+
+
+func _enforce_hard_opponent_bubble(cam_pos: Vector3, ai_nodes: Array) -> Vector3:
+	var result := cam_pos
+	for ai_node in ai_nodes:
+		if not (ai_node is Node3D) or not is_instance_valid(ai_node):
+			continue
+		var ai_center := (ai_node as Node3D).global_position + Vector3.UP * 0.85
+		var diff := result - ai_center
+		var horiz_dist := Vector2(diff.x, diff.z).length()
+		if horiz_dist < 3.15 and absf(diff.y) < 2.45:
+			result.y = maxf(result.y, ai_center.y + 2.65)
+			var push_xz := Vector3(diff.x, 0.0, diff.z)
+			if push_xz.length_squared() < 0.01:
+				push_xz = -_smoothed_forward
+			else:
+				push_xz = push_xz.normalized()
+			result.x = ai_center.x + push_xz.x * maxf(horiz_dist, 3.15)
+			result.z = ai_center.z + push_xz.z * maxf(horiz_dist, 3.15)
+	return result

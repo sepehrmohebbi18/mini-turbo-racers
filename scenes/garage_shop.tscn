@@ -1,0 +1,283 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/garage_shop.gd" id="1_gs"]
+[ext_resource type="PackedScene" path="res://assets/models/car_speedster.glb" id="2_body"]
+[ext_resource type="PackedScene" path="res://assets/models/toy_car_wheel.glb" id="3_wheel"]
+[ext_resource type="PackedScene" path="res://assets/models/showroom_podium.glb" id="4_podium"]
+[ext_resource type="Texture2D" path="res://assets/textures/menu_backdrop.jpg" id="5_bg"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui/coin.png" id="6_coin"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_shop"]
+sky_top_color = Color(0.14, 0.34, 0.68, 1)
+sky_horizon_color = Color(0.46, 0.72, 0.96, 1)
+ground_bottom_color = Color(0.08, 0.12, 0.22, 1)
+ground_horizon_color = Color(0.20, 0.32, 0.52, 1)
+
+[sub_resource type="Sky" id="Sky_shop"]
+sky_material = SubResource("ProceduralSkyMaterial_shop")
+
+[sub_resource type="Environment" id="Environment_shop"]
+background_mode = 2
+sky = SubResource("Sky_shop")
+ambient_light_source = 2
+ambient_light_color = Color(0.94, 0.96, 1.0, 1)
+ambient_light_energy = 0.44
+tonemap_mode = 4
+
+[node name="GarageShop" type="Control" groups=["pf_scene"]]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_gs")
+
+[node name="BG" type="TextureRect" parent="."]
+modulate = Color(0.65, 0.72, 0.86, 1)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("5_bg")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="BGTint" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.05, 0.09, 0.18, 0.48)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 16
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Header" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BackBtn" type="Button" parent="Margin/VBox/Header"]
+custom_minimum_size = Vector2(120, 46)
+layout_mode = 2
+text = "◀ MENU"
+
+[node name="TitleLabel" type="Label" parent="Margin/VBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.88, 0.2, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.08, 0.16, 0.95)
+theme_override_constants/outline_size = 6
+text = "TOY GARAGE & COIN SHOP"
+horizontal_alignment = 1
+
+[node name="CoinPanel" type="PanelContainer" parent="Margin/VBox/Header"]
+layout_mode = 2
+
+[node name="CoinHBox" type="HBoxContainer" parent="Margin/VBox/Header/CoinPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="CoinIcon" type="TextureRect" parent="Margin/VBox/Header/CoinPanel/CoinHBox"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+texture = ExtResource("6_coin")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CoinLabel" type="Label" parent="Margin/VBox/Header/CoinPanel/CoinHBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.22, 1)
+text = "500"
+
+[node name="RaceBtn" type="Button" parent="Margin/VBox/Header"]
+custom_minimum_size = Vector2(145, 46)
+layout_mode = 2
+text = "RACE ▶"
+
+[node name="Content" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="LeftPanel" type="PanelContainer" parent="Margin/VBox/Content"]
+custom_minimum_size = Vector2(345, 0)
+layout_mode = 2
+
+[node name="LeftVBox" type="VBoxContainer" parent="Margin/VBox/Content/LeftPanel"]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="PreviewFrame" type="PanelContainer" parent="Margin/VBox/Content/LeftPanel/LeftVBox"]
+layout_mode = 2
+
+[node name="PreviewContainer" type="SubViewportContainer" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame"]
+custom_minimum_size = Vector2(305, 196)
+layout_mode = 2
+stretch = true
+
+[node name="SubViewport" type="SubViewport" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer"]
+own_world_3d = true
+handle_input_locally = false
+size = Vector2i(305, 196)
+render_target_update_mode = 4
+
+[node name="PreviewStage" type="Node3D" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport/PreviewStage"]
+environment = SubResource("Environment_shop")
+
+[node name="DirLight" type="DirectionalLight3D" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport/PreviewStage"]
+transform = Transform3D(0.848048, -0.358368, 0.390731, 0, 0.737277, 0.67559, -0.529919, -0.573576, 0.625247, 0, 6, 5)
+light_color = Color(1, 0.97, 0.90, 1)
+light_energy = 0.95
+
+[node name="RimLight" type="DirectionalLight3D" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport/PreviewStage"]
+transform = Transform3D(-0.82, 0.24, -0.52, 0, 0.90, 0.43, 0.57, 0.35, -0.74, -5, 4, -5)
+light_color = Color(0.55, 0.86, 1.0, 1)
+light_energy = 0.48
+
+[node name="Camera3D" type="Camera3D" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport/PreviewStage"]
+transform = Transform3D(1, 0, 0, 0, 0.933580, 0.358368, 0, -0.358368, 0.933580, 0, 1.72, 3.55)
+fov = 44.0
+
+[node name="CarTurntable" type="Node3D" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport/PreviewStage"]
+transform = Transform3D(-0.819152, 0, -0.573576, 0, 1, 0, 0.573576, 0, -0.819152, 0, 0, 0)
+
+[node name="Pedestal" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport/PreviewStage/CarTurntable" instance=ExtResource("4_podium")]
+transform = Transform3D(0.88, 0, 0, 0, 0.88, 0, 0, 0, 0.88, 0, -0.02, 0)
+
+[node name="CarBody" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport/PreviewStage/CarTurntable" instance=ExtResource("2_body")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.14, 0)
+
+[node name="WheelFL" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport/PreviewStage/CarTurntable" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.80, 0.52, -0.78)
+
+[node name="WheelFR" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport/PreviewStage/CarTurntable" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.80, 0.52, -0.78)
+
+[node name="WheelRL" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport/PreviewStage/CarTurntable" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.82, 0.52, 0.78)
+
+[node name="WheelRR" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport/PreviewStage/CarTurntable" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.82, 0.52, 0.78)
+
+[node name="CarNameLabel" type="Label" parent="Margin/VBox/Content/LeftPanel/LeftVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.22, 1)
+text = "TURBO ZIP"
+horizontal_alignment = 1
+
+[node name="CarArchLabel" type="Label" parent="Margin/VBox/Content/LeftPanel/LeftVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.90, 1, 1)
+text = "Speedster  •  OWNED"
+horizontal_alignment = 1
+
+[node name="StatsBox" type="VBoxContainer" parent="Margin/VBox/Content/LeftPanel/LeftVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 7
+
+[node name="EquipActionBtn" type="Button" parent="Margin/VBox/Content/LeftPanel/LeftVBox"]
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+text = "EQUIPPED"
+
+[node name="RightPanel" type="PanelContainer" parent="Margin/VBox/Content"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RightVBox" type="VBoxContainer" parent="Margin/VBox/Content/RightPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TabRow" type="HBoxContainer" parent="Margin/VBox/Content/RightPanel/RightVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TabCarsBtn" type="Button" parent="Margin/VBox/Content/RightPanel/RightVBox/TabRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "CARS & CAPSULES"
+
+[node name="TabUpgradesBtn" type="Button" parent="Margin/VBox/Content/RightPanel/RightVBox/TabRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "UPGRADES"
+
+[node name="TabAbilitiesBtn" type="Button" parent="Margin/VBox/Content/RightPanel/RightVBox/TabRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "ABILITIES"
+
+[node name="Scroll" type="ScrollContainer" parent="Margin/VBox/Content/RightPanel/RightVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="TabContent" type="VBoxContainer" parent="Margin/VBox/Content/RightPanel/RightVBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="CapsuleModal" type="ColorRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.06, 0.14, 0.80)
+
+[node name="Center" type="CenterContainer" parent="CapsuleModal"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="CapsuleModal/Center"]
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="CapsuleModal/Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="CapsuleTitle" type="Label" parent="CapsuleModal/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.22, 1)
+text = "MYSTERY TOY CAPSULE!"
+horizontal_alignment = 1
+
+[node name="CapsuleResult" type="Label" parent="CapsuleModal/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.98, 1, 1)
+text = "Unlocking..."
+horizontal_alignment = 1
+
+[node name="CloseBtn" type="Button" parent="CapsuleModal/Center/Panel/VBox"]
+custom_minimum_size = Vector2(180, 48)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "AWESOME!"

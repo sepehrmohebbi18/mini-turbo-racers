@@ -1,0 +1,293 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://ui/hud.gd" id="1_hud"]
+[ext_resource type="Script" path="res://ui/virtual_joystick.gd" id="2_joy"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui/trophy.png" id="3_trophy"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui/coin.png" id="4_coin"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui/powerup_box.png" id="5_pbox"]
+
+[node name="HUD" type="CanvasLayer"]
+layer = 10
+script = ExtResource("1_hud")
+
+[node name="RootMargin" type="MarginContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 14
+
+[node name="MainVBox" type="VBoxContainer" parent="RootMargin"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="TopBar" type="HBoxContainer" parent="RootMargin/MainVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="LeftPanel" type="PanelContainer" parent="RootMargin/MainVBox/TopBar"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="LeftHBox" type="HBoxContainer" parent="RootMargin/MainVBox/TopBar/LeftPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="PosBox" type="HBoxContainer" parent="RootMargin/MainVBox/TopBar/LeftPanel/LeftHBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="TrophyIcon" type="TextureRect" parent="RootMargin/MainVBox/TopBar/LeftPanel/LeftHBox/PosBox"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("3_trophy")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="PosLabel" type="Label" parent="RootMargin/MainVBox/TopBar/LeftPanel/LeftHBox/PosBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.28, 0.96, 0.56, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.9)
+theme_override_constants/outline_size = 4
+text = "1ST/4"
+
+[node name="LapLabel" type="Label" parent="RootMargin/MainVBox/TopBar/LeftPanel/LeftHBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.25, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.9)
+theme_override_constants/outline_size = 4
+text = "LAP 1/3"
+
+[node name="TimeLabel" type="Label" parent="RootMargin/MainVBox/TopBar/LeftPanel/LeftHBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.98, 1, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.9)
+theme_override_constants/outline_size = 4
+text = "00:00.00"
+
+[node name="CoinBox" type="HBoxContainer" parent="RootMargin/MainVBox/TopBar/LeftPanel/LeftHBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="CoinIcon" type="TextureRect" parent="RootMargin/MainVBox/TopBar/LeftPanel/LeftHBox/CoinBox"]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("4_coin")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CoinLabel" type="Label" parent="RootMargin/MainVBox/TopBar/LeftPanel/LeftHBox/CoinBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.20, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.9)
+theme_override_constants/outline_size = 4
+text = "0"
+
+[node name="TopSpacer" type="Control" parent="RootMargin/MainVBox/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="RightHBox" type="HBoxContainer" parent="RootMargin/MainVBox/TopBar"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="SpeedPanel" type="PanelContainer" parent="RootMargin/MainVBox/TopBar/RightHBox"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="SpeedVBox" type="VBoxContainer" parent="RootMargin/MainVBox/TopBar/RightHBox/SpeedPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="SpeedLabel" type="Label" parent="RootMargin/MainVBox/TopBar/RightHBox/SpeedPanel/SpeedVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.28, 0.92, 1, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.9)
+theme_override_constants/outline_size = 4
+text = "0 KM/H"
+horizontal_alignment = 2
+
+[node name="StatusLabel" type="Label" parent="RootMargin/MainVBox/TopBar/RightHBox/SpeedPanel/SpeedVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.95, 0.62, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.9)
+theme_override_constants/outline_size = 3
+text = "AUTO-GAS ON"
+horizontal_alignment = 2
+
+[node name="RespawnBtn" type="Button" parent="RootMargin/MainVBox/TopBar/RightHBox"]
+custom_minimum_size = Vector2(54, 54)
+layout_mode = 2
+focus_mode = 0
+text = ""
+
+[node name="PauseBtn" type="Button" parent="RootMargin/MainVBox/TopBar/RightHBox"]
+custom_minimum_size = Vector2(54, 54)
+layout_mode = 2
+focus_mode = 0
+text = ""
+
+[node name="OffTrackPanel" type="PanelContainer" parent="RootMargin/MainVBox"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+
+[node name="OffTrackLabel" type="Label" parent="RootMargin/MainVBox/OffTrackPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.22, 1)
+theme_override_colors/font_outline_color = Color(0.12, 0.04, 0.06, 0.95)
+theme_override_constants/outline_size = 5
+text = "◀ ROAD LEFT  (PRESS R TO RESPAWN)"
+horizontal_alignment = 1
+
+[node name="CenterOverlay" type="VBoxContainer" parent="RootMargin/MainVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+alignment = 1
+
+[node name="BannerLabel" type="Label" parent="RootMargin/MainVBox/CenterOverlay"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.2, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.95)
+theme_override_constants/outline_size = 8
+text = "3"
+horizontal_alignment = 1
+
+[node name="ToastLabel" type="Label" parent="RootMargin/MainVBox/CenterOverlay"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.25, 0.92, 1, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.95)
+theme_override_constants/outline_size = 6
+text = "MINI TURBO!"
+horizontal_alignment = 1
+
+[node name="BottomBar" type="HBoxContainer" parent="RootMargin/MainVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="LeftTouchHolder" type="Control" parent="RootMargin/MainVBox/BottomBar"]
+custom_minimum_size = Vector2(230, 150)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="SteerButtonsBox" type="HBoxContainer" parent="RootMargin/MainVBox/BottomBar/LeftTouchHolder"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_top = -102.0
+offset_right = 216.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="LeftBtn" type="Button" parent="RootMargin/MainVBox/BottomBar/LeftTouchHolder/SteerButtonsBox"]
+custom_minimum_size = Vector2(98, 98)
+layout_mode = 2
+focus_mode = 0
+text = "◀"
+
+[node name="RightBtn" type="Button" parent="RootMargin/MainVBox/BottomBar/LeftTouchHolder/SteerButtonsBox"]
+custom_minimum_size = Vector2(98, 98)
+layout_mode = 2
+focus_mode = 0
+text = "▶"
+
+[node name="VirtualJoystick" type="Control" parent="RootMargin/MainVBox/BottomBar/LeftTouchHolder"]
+visible = false
+custom_minimum_size = Vector2(150, 150)
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_top = -150.0
+offset_right = 150.0
+grow_vertical = 0
+script = ExtResource("2_joy")
+
+[node name="CenterDriftBox" type="VBoxContainer" parent="RootMargin/MainVBox/BottomBar"]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+size_flags_horizontal = 6
+size_flags_vertical = 8
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="HyperLabel" type="Label" parent="RootMargin/MainVBox/BottomBar/CenterDriftBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.22, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.9)
+theme_override_constants/outline_size = 4
+text = "TURBO ZIP"
+horizontal_alignment = 1
+
+[node name="HyperBar" type="ProgressBar" parent="RootMargin/MainVBox/BottomBar/CenterDriftBox"]
+custom_minimum_size = Vector2(250, 16)
+layout_mode = 2
+mouse_filter = 2
+show_percentage = false
+
+[node name="DriftLabel" type="Label" parent="RootMargin/MainVBox/BottomBar/CenterDriftBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.95, 0.98, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.05, 0.1, 0.9)
+theme_override_constants/outline_size = 4
+text = "DRIFT TURBO"
+horizontal_alignment = 1
+
+[node name="DriftBar" type="ProgressBar" parent="RootMargin/MainVBox/BottomBar/CenterDriftBox"]
+custom_minimum_size = Vector2(250, 18)
+layout_mode = 2
+mouse_filter = 2
+show_percentage = false
+
+[node name="RightTouchHolder" type="HBoxContainer" parent="RootMargin/MainVBox/BottomBar"]
+custom_minimum_size = Vector2(260, 150)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+alignment = 2
+
+[node name="AbilityBtn" type="Button" parent="RootMargin/MainVBox/BottomBar/RightTouchHolder"]
+visible = false
+custom_minimum_size = Vector2(88, 88)
+layout_mode = 2
+size_flags_vertical = 8
+focus_mode = 0
+text = "HOP"
+
+[node name="PowerUpBtn" type="Button" parent="RootMargin/MainVBox/BottomBar/RightTouchHolder"]
+custom_minimum_size = Vector2(108, 96)
+layout_mode = 2
+size_flags_vertical = 8
+focus_mode = 0
+text = ""
+icon = ExtResource("5_pbox")
+icon_alignment = 1
+vertical_icon_alignment = 0
+expand_icon = true
+
+[node name="DriftBtn" type="Button" parent="RootMargin/MainVBox/BottomBar/RightTouchHolder"]
+custom_minimum_size = Vector2(114, 102)
+layout_mode = 2
+size_flags_vertical = 8
+focus_mode = 0
+text = "DRIFT"

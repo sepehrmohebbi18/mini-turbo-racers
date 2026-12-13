@@ -1,0 +1,219 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_mm"]
+[ext_resource type="PackedScene" path="res://assets/models/car_speedster.glb" id="2_body"]
+[ext_resource type="PackedScene" path="res://assets/models/toy_car_wheel.glb" id="3_wheel"]
+[ext_resource type="PackedScene" path="res://assets/models/showroom_podium.glb" id="4_podium"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui/coin.png" id="5_coin"]
+[ext_resource type="Texture2D" path="res://assets/textures/menu_ground.png" id="6_ground"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_menu"]
+sky_top_color = Color(0.09, 0.44, 0.92, 1)
+sky_horizon_color = Color(0.68, 0.89, 1.0, 1)
+sky_curve = 0.16
+ground_bottom_color = Color(0.14, 0.36, 0.18, 1)
+ground_horizon_color = Color(0.48, 0.78, 0.56, 1)
+
+[sub_resource type="Sky" id="Sky_menu"]
+sky_material = SubResource("ProceduralSkyMaterial_menu")
+
+[sub_resource type="Environment" id="Environment_menu"]
+background_mode = 2
+sky = SubResource("Sky_menu")
+ambient_light_source = 2
+ambient_light_color = Color(0.92, 0.96, 1.0, 1)
+ambient_light_energy = 0.42
+tonemap_mode = 4
+fog_enabled = true
+fog_light_color = Color(0.68, 0.87, 1.0, 1)
+fog_density = 0.0034
+fog_sky_affect = 0.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
+albedo_color = Color(0.46, 0.54, 0.64, 1)
+albedo_texture = ExtResource("6_ground")
+metallic = 0.05
+roughness = 0.72
+uv1_scale = Vector3(8, 8, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_floor"]
+material = SubResource("StandardMaterial3D_floor")
+top_radius = 11.6
+bottom_radius = 11.8
+height = 0.24
+radial_segments = 48
+
+[node name="MainMenu" type="Node3D" groups=["pf_scene"]]
+script = ExtResource("1_mm")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_menu")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.848048, -0.358368, 0.390731, 0, 0.737277, 0.67559, -0.529919, -0.573576, 0.625247, 0, 8, 6)
+light_color = Color(1, 0.97, 0.90, 1)
+light_energy = 0.95
+shadow_enabled = true
+
+[node name="RimLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.82, 0.24, -0.52, 0, 0.90, 0.43, 0.57, 0.35, -0.74, -5, 5, -6)
+light_color = Color(0.55, 0.85, 1.0, 1)
+light_energy = 0.45
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(0.945519, -0.0585, 0.3203, 0, 0.9837, 0.1798, -0.325568, -0.1700, 0.9301, 1.60, 1.56, 4.55)
+fov = 48.0
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.36, 0)
+mesh = SubResource("CylinderMesh_floor")
+
+[node name="ScenicProps" type="Node3D" parent="."]
+
+[node name="CarTurntable" type="Node3D" parent="."]
+transform = Transform3D(-0.819152, 0, -0.573576, 0, 1, 0, 0.573576, 0, -0.819152, 0, 0, 0)
+
+[node name="Pedestal" parent="CarTurntable" instance=ExtResource("4_podium")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.02, 0)
+
+[node name="CarBody" parent="CarTurntable" instance=ExtResource("2_body")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.16, 0)
+
+[node name="WheelFL" parent="CarTurntable" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.80, 0.54, -0.78)
+
+[node name="WheelFR" parent="CarTurntable" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.80, 0.54, -0.78)
+
+[node name="WheelRL" parent="CarTurntable" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.82, 0.54, 0.78)
+
+[node name="WheelRR" parent="CarTurntable" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.82, 0.54, 0.78)
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="MarginContainer" type="MarginContainer" parent="CanvasLayer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="VBox" type="VBoxContainer" parent="CanvasLayer/MarginContainer"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TopRow" type="HBoxContainer" parent="CanvasLayer/MarginContainer/VBox"]
+layout_mode = 2
+alignment = 1
+
+[node name="LeftPad" type="Control" parent="CanvasLayer/MarginContainer/VBox/TopRow"]
+custom_minimum_size = Vector2(180, 0)
+layout_mode = 2
+
+[node name="TitleBox" type="VBoxContainer" parent="CanvasLayer/MarginContainer/VBox/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="TitleLabel" type="Label" parent="CanvasLayer/MarginContainer/VBox/TopRow/TitleBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.18, 1)
+theme_override_colors/font_outline_color = Color(0.10, 0.08, 0.22, 0.96)
+theme_override_constants/outline_size = 10
+text = "MINI TURBO RACERS"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="CanvasLayer/MarginContainer/VBox/TopRow/TitleBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.06, 0.10, 0.22, 0.94)
+theme_override_constants/outline_size = 5
+text = "7 THEMED TRACKS  •  30 TOY CARS  •  POWER-UP COMBAT"
+horizontal_alignment = 1
+
+[node name="TopRightBox" type="HBoxContainer" parent="CanvasLayer/MarginContainer/VBox/TopRow"]
+layout_mode = 2
+size_flags_vertical = 0
+theme_override_constants/separation = 10
+
+[node name="CoinPanel" type="PanelContainer" parent="CanvasLayer/MarginContainer/VBox/TopRow/TopRightBox"]
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="CoinHBox" type="HBoxContainer" parent="CanvasLayer/MarginContainer/VBox/TopRow/TopRightBox/CoinPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="CoinIcon" type="TextureRect" parent="CanvasLayer/MarginContainer/VBox/TopRow/TopRightBox/CoinPanel/CoinHBox"]
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+texture = ExtResource("5_coin")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CoinLabel" type="Label" parent="CanvasLayer/MarginContainer/VBox/TopRow/TopRightBox/CoinPanel/CoinHBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.24, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.08, 0.16, 0.92)
+theme_override_constants/outline_size = 4
+text = "500"
+
+[node name="SettingsBtn" type="Button" parent="CanvasLayer/MarginContainer/VBox/TopRow/TopRightBox"]
+custom_minimum_size = Vector2(54, 52)
+layout_mode = 2
+focus_mode = 0
+text = ""
+
+[node name="Spacer" type="Control" parent="CanvasLayer/MarginContainer/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="CarInfoPanel" type="PanelContainer" parent="CanvasLayer/MarginContainer/VBox"]
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="BestTimeLabel" type="Label" parent="CanvasLayer/MarginContainer/VBox/CarInfoPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.98, 1, 1)
+theme_override_colors/font_outline_color = Color(0.06, 0.10, 0.20, 0.92)
+theme_override_constants/outline_size = 4
+text = "CAR: TURBO ZIP (SPEEDSTER)  •  CARS OWNED: 1/30"
+horizontal_alignment = 1
+
+[node name="ButtonRow" type="HBoxContainer" parent="CanvasLayer/MarginContainer/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="PlayButton" type="Button" parent="CanvasLayer/MarginContainer/VBox/ButtonRow"]
+custom_minimum_size = Vector2(235, 62)
+layout_mode = 2
+text = "RACE TRACKS"
+
+[node name="GarageButton" type="Button" parent="CanvasLayer/MarginContainer/VBox/ButtonRow"]
+custom_minimum_size = Vector2(245, 62)
+layout_mode = 2
+text = "GARAGE & SHOP"
+
+[node name="SteerModeButton" type="Button" parent="CanvasLayer/MarginContainer/VBox/ButtonRow"]
+custom_minimum_size = Vector2(215, 62)
+layout_mode = 2
+text = "TOUCH: BUTTONS"
+
+[node name="ControlsPanel" type="PanelContainer" parent="CanvasLayer/MarginContainer/VBox"]
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="ControlsHint" type="Label" parent="CanvasLayer/MarginContainer/VBox/ControlsPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.96, 1, 1)
+text = "Steer: A/D or Touch  •  Drift: Space  •  Power-Up: E/F  •  Ability: Q  •  Respawn: R"
+horizontal_alignment = 1

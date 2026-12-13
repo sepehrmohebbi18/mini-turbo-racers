@@ -1,0 +1,74 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/pendulum_toy.gd" id="1_pt"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_frame"]
+albedo_color = Color(0.20, 0.56, 0.96, 1)
+roughness = 0.24
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rod"]
+albedo_color = Color(0.98, 0.82, 0.16, 1)
+roughness = 0.22
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bob"]
+albedo_color = Color(0.96, 0.22, 0.28, 1)
+roughness = 0.18
+clearcoat_enabled = true
+clearcoat = 0.6
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_post"]
+material = SubResource("StandardMaterial3D_frame")
+top_radius = 0.55
+bottom_radius = 0.65
+height = 10.5
+
+[sub_resource type="BoxMesh" id="BoxMesh_beam"]
+material = SubResource("StandardMaterial3D_frame")
+size = Vector3(15.0, 0.9, 1.0)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_rod"]
+material = SubResource("StandardMaterial3D_rod")
+top_radius = 0.26
+bottom_radius = 0.26
+height = 7.6
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_hammer"]
+material = SubResource("StandardMaterial3D_bob")
+top_radius = 1.45
+bottom_radius = 1.45
+height = 3.2
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_bob"]
+radius = 1.8
+
+[node name="PendulumToy" type="Node3D" groups=["pf_entity"]]
+script = ExtResource("1_pt")
+
+[node name="PostL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.2, 5.25, 0)
+mesh = SubResource("CylinderMesh_post")
+
+[node name="PostR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.2, 5.25, 0)
+mesh = SubResource("CylinderMesh_post")
+
+[node name="TopBeam" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 10.2, 0)
+mesh = SubResource("BoxMesh_beam")
+
+[node name="ArmPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9.9, 0)
+
+[node name="Rod" type="MeshInstance3D" parent="ArmPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -4.0, 0)
+mesh = SubResource("CylinderMesh_rod")
+
+[node name="BobArea" type="Area3D" parent="ArmPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -8.1, 0)
+
+[node name="HammerMesh" type="MeshInstance3D" parent="ArmPivot/BobArea"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0)
+mesh = SubResource("CylinderMesh_hammer")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ArmPivot/BobArea"]
+shape = SubResource("SphereShape3D_bob")

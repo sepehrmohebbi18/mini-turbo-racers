@@ -1,0 +1,33 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/ai_car.gd" id="1_ai"]
+[ext_resource type="PackedScene" path="res://assets/models/toy_car_body.glb" id="2_body"]
+[ext_resource type="PackedScene" path="res://assets/models/toy_car_wheel.glb" id="3_wheel"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ai"]
+size = Vector3(1.5, 0.85, 2.45)
+
+[node name="AICar" type="CharacterBody3D" groups=["ai_car", "pf_entity"]]
+script = ExtResource("1_ai")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+shape = SubResource("BoxShape3D_ai")
+
+[node name="BodyPivot" type="Node3D" parent="."]
+
+[node name="CarBodyMesh" parent="BodyPivot" instance=ExtResource("2_body")]
+
+[node name="Wheels" type="Node3D" parent="."]
+
+[node name="WheelFL" parent="Wheels" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.82, 0.42, -0.78)
+
+[node name="WheelFR" parent="Wheels" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.82, 0.42, -0.78)
+
+[node name="WheelRL" parent="Wheels" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.84, 0.42, 0.78)
+
+[node name="WheelRR" parent="Wheels" instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.84, 0.42, 0.78)

@@ -1,0 +1,82 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/boost_pad.gd" id="1_bp"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bp"]
+size = Vector3(5.2, 1.5, 7.2)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_base"]
+albedo_color = Color(0.08, 0.12, 0.20, 1)
+roughness = 0.28
+metallic = 0.35
+
+[sub_resource type="BoxMesh" id="BoxMesh_base"]
+material = SubResource("StandardMaterial3D_base")
+size = Vector3(4.8, 0.03, 6.8)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_glow"]
+shading_mode = 0
+albedo_color = Color(0.10, 0.98, 0.65, 1)
+emission_enabled = true
+emission = Color(0.08, 0.96, 0.60, 1)
+emission_energy_multiplier = 1.45
+
+[sub_resource type="BoxMesh" id="BoxMesh_bar"]
+size = Vector3(2.1, 0.022, 0.42)
+
+[node name="BoostPad" type="Area3D" groups=["pf_entity"]]
+script = ExtResource("1_bp")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+shape = SubResource("BoxShape3D_bp")
+
+[node name="BasePlate" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
+cast_shadow = 0
+mesh = SubResource("BoxMesh_base")
+
+[node name="Chevron1" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.034, 2.0)
+
+[node name="Left" type="MeshInstance3D" parent="Chevron1"]
+transform = Transform3D(0.766044, 0, -0.642788, 0, 1, 0, 0.642788, 0, 0.766044, -0.74, 0, 0)
+cast_shadow = 0
+mesh = SubResource("BoxMesh_bar")
+surface_material_override/0 = SubResource("StandardMaterial3D_glow")
+
+[node name="Right" type="MeshInstance3D" parent="Chevron1"]
+transform = Transform3D(0.766044, 0, 0.642788, 0, 1, 0, -0.642788, 0, 0.766044, 0.74, 0, 0)
+cast_shadow = 0
+mesh = SubResource("BoxMesh_bar")
+surface_material_override/0 = SubResource("StandardMaterial3D_glow")
+
+[node name="Chevron2" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.034, 0.0)
+
+[node name="Left" type="MeshInstance3D" parent="Chevron2"]
+transform = Transform3D(0.766044, 0, -0.642788, 0, 1, 0, 0.642788, 0, 0.766044, -0.74, 0, 0)
+cast_shadow = 0
+mesh = SubResource("BoxMesh_bar")
+surface_material_override/0 = SubResource("StandardMaterial3D_glow")
+
+[node name="Right" type="MeshInstance3D" parent="Chevron2"]
+transform = Transform3D(0.766044, 0, 0.642788, 0, 1, 0, -0.642788, 0, 0.766044, 0.74, 0, 0)
+cast_shadow = 0
+mesh = SubResource("BoxMesh_bar")
+surface_material_override/0 = SubResource("StandardMaterial3D_glow")
+
+[node name="Chevron3" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.034, -2.0)
+
+[node name="Left" type="MeshInstance3D" parent="Chevron3"]
+transform = Transform3D(0.766044, 0, -0.642788, 0, 1, 0, 0.642788, 0, 0.766044, -0.74, 0, 0)
+cast_shadow = 0
+mesh = SubResource("BoxMesh_bar")
+surface_material_override/0 = SubResource("StandardMaterial3D_glow")
+
+[node name="Right" type="MeshInstance3D" parent="Chevron3"]
+transform = Transform3D(0.766044, 0, 0.642788, 0, 1, 0, -0.642788, 0, 0.766044, 0.74, 0, 0)
+cast_shadow = 0
+mesh = SubResource("BoxMesh_bar")
+surface_material_override/0 = SubResource("StandardMaterial3D_glow")

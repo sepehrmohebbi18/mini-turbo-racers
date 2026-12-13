@@ -1,0 +1,160 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/track_select.gd" id="1_ts"]
+[ext_resource type="Texture2D" path="res://assets/textures/menu_backdrop.jpg" id="2_bg"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui/coin.png" id="3_coin"]
+
+[node name="TrackSelect" type="Control" groups=["pf_scene"]]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_ts")
+
+[node name="BG" type="TextureRect" parent="."]
+modulate = Color(0.68, 0.74, 0.88, 1)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("2_bg")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="BGTint" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.06, 0.10, 0.20, 0.45)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 16
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="BackBtn" type="Button" parent="Margin/VBox/Header"]
+custom_minimum_size = Vector2(120, 44)
+layout_mode = 2
+text = "◀ MENU"
+
+[node name="TitleLabel" type="Label" parent="Margin/VBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.88, 0.2, 1)
+theme_override_colors/font_outline_color = Color(0.06, 0.08, 0.16, 0.95)
+theme_override_constants/outline_size = 6
+text = "MODES & TRACK SELECT"
+horizontal_alignment = 1
+
+[node name="CoinPanel" type="PanelContainer" parent="Margin/VBox/Header"]
+layout_mode = 2
+
+[node name="CoinHBox" type="HBoxContainer" parent="Margin/VBox/Header/CoinPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="CoinIcon" type="TextureRect" parent="Margin/VBox/Header/CoinPanel/CoinHBox"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+texture = ExtResource("3_coin")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CoinLabel" type="Label" parent="Margin/VBox/Header/CoinPanel/CoinHBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.22, 1)
+text = "500"
+
+[node name="ModeBar" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ModeRaceBtn" type="Button" parent="Margin/VBox/ModeBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "1. RACE & CUP"
+
+[node name="ModeSumoBtn" type="Button" parent="Margin/VBox/ModeBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "2. TOY SUMO ARENA"
+
+[node name="ModeTTBtn" type="Button" parent="Margin/VBox/ModeBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "3. TIME TRIAL (GHOST)"
+
+[node name="CoopLobbyBtn" type="Button" parent="Margin/VBox/ModeBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "CO-OP ROOM & BOSS"
+
+[node name="MissionsPanel" type="PanelContainer" parent="Margin/VBox"]
+layout_mode = 2
+
+[node name="MissionsLabel" type="Label" parent="Margin/VBox/MissionsPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.96, 0.78, 1)
+text = "DAILY MISSIONS"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="TrackScroll" type="ScrollContainer" parent="Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="TrackGrid" type="GridContainer" parent="Margin/VBox/TrackScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+columns = 4
+
+[node name="Footer" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="LoadoutPanel" type="PanelContainer" parent="Margin/VBox/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LoadoutLabel" type="Label" parent="Margin/VBox/Footer/LoadoutPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.94, 0.97, 1, 1)
+text = "CAR: Turbo Zip  |  ABILITIES: None"
+autowrap_mode = 3
+
+[node name="GarageBtn" type="Button" parent="Margin/VBox/Footer"]
+custom_minimum_size = Vector2(235, 50)
+layout_mode = 2
+text = "GARAGE & SHOP"
+
+[node name="StartBtn" type="Button" parent="Margin/VBox/Footer"]
+custom_minimum_size = Vector2(230, 50)
+layout_mode = 2
+text = "START RACE ▶"

@@ -1,0 +1,206 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://ui/pause_menu.gd" id="1_pm"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui/music_note.png" id="2_mnote"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui/sfx_speaker.png" id="3_sfx"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui/trophy.png" id="4_trophy"]
+[ext_resource type="Texture2D" path="res://assets/icons/ui/coin.png" id="5_coin"]
+
+[node name="PauseMenu" type="CanvasLayer"]
+process_mode = 3
+layer = 20
+visible = false
+script = ExtResource("1_pm")
+
+[node name="OverlayRoot" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.07, 0.15, 0.74)
+
+[node name="CenterContainer" type="CenterContainer" parent="OverlayRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="OverlayRoot/CenterContainer"]
+custom_minimum_size = Vector2(530, 0)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="OverlayRoot/CenterContainer/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 11
+
+[node name="TitleRow" type="HBoxContainer" parent="OverlayRoot/CenterContainer/Panel/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 10
+
+[node name="TitleIcon" type="TextureRect" parent="OverlayRoot/CenterContainer/Panel/VBox/TitleRow"]
+custom_minimum_size = Vector2(34, 34)
+layout_mode = 2
+texture = ExtResource("4_trophy")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TitleLabel" type="Label" parent="OverlayRoot/CenterContainer/Panel/VBox/TitleRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.22, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.12, 0.95)
+theme_override_constants/outline_size = 6
+text = "PAUSED"
+horizontal_alignment = 1
+
+[node name="NowPlayingPanel" type="PanelContainer" parent="OverlayRoot/CenterContainer/Panel/VBox"]
+layout_mode = 2
+
+[node name="NowPlayingRow" type="HBoxContainer" parent="OverlayRoot/CenterContainer/Panel/VBox/NowPlayingPanel"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="NoteIcon" type="TextureRect" parent="OverlayRoot/CenterContainer/Panel/VBox/NowPlayingPanel/NowPlayingRow"]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+texture = ExtResource("2_mnote")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TrackMusicLabel" type="Label" parent="OverlayRoot/CenterContainer/Panel/VBox/NowPlayingPanel/NowPlayingRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.54, 0.94, 1, 1)
+text = "Neon Synthwave"
+horizontal_alignment = 1
+
+[node name="ResultPanel" type="PanelContainer" parent="OverlayRoot/CenterContainer/Panel/VBox"]
+visible = false
+layout_mode = 2
+
+[node name="ResultVBox" type="VBoxContainer" parent="OverlayRoot/CenterContainer/Panel/VBox/ResultPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ResultLabel" type="Label" parent="OverlayRoot/CenterContainer/Panel/VBox/ResultPanel/ResultVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.36, 0.98, 0.64, 1)
+text = "1ST PLACE  •  00:00.00"
+horizontal_alignment = 1
+
+[node name="CoinsRow" type="HBoxContainer" parent="OverlayRoot/CenterContainer/Panel/VBox/ResultPanel/ResultVBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 6
+
+[node name="CoinIcon" type="TextureRect" parent="OverlayRoot/CenterContainer/Panel/VBox/ResultPanel/ResultVBox/CoinsRow"]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+texture = ExtResource("5_coin")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CoinsEarnedLabel" type="Label" parent="OverlayRoot/CenterContainer/Panel/VBox/ResultPanel/ResultVBox/CoinsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.24, 1)
+text = "+250 COINS EARNED!"
+horizontal_alignment = 1
+
+[node name="AudioPanel" type="PanelContainer" parent="OverlayRoot/CenterContainer/Panel/VBox"]
+layout_mode = 2
+
+[node name="AudioVBox" type="VBoxContainer" parent="OverlayRoot/CenterContainer/Panel/VBox/AudioPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="MusicRow" type="HBoxContainer" parent="OverlayRoot/CenterContainer/Panel/VBox/AudioPanel/AudioVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="MusicBtn" type="Button" parent="OverlayRoot/CenterContainer/Panel/VBox/AudioPanel/AudioVBox/MusicRow"]
+custom_minimum_size = Vector2(146, 40)
+layout_mode = 2
+text = "MUSIC: ON"
+icon = ExtResource("2_mnote")
+expand_icon = true
+
+[node name="MusicSlider" type="HSlider" parent="OverlayRoot/CenterContainer/Panel/VBox/AudioPanel/AudioVBox/MusicRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 100.0
+step = 1.0
+value = 80.0
+
+[node name="MusicPctLabel" type="Label" parent="OverlayRoot/CenterContainer/Panel/VBox/AudioPanel/AudioVBox/MusicRow"]
+custom_minimum_size = Vector2(46, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.90, 0.42, 1)
+text = "80%"
+horizontal_alignment = 2
+
+[node name="SfxRow" type="HBoxContainer" parent="OverlayRoot/CenterContainer/Panel/VBox/AudioPanel/AudioVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SfxBtn" type="Button" parent="OverlayRoot/CenterContainer/Panel/VBox/AudioPanel/AudioVBox/SfxRow"]
+custom_minimum_size = Vector2(146, 40)
+layout_mode = 2
+text = "SFX: ON"
+icon = ExtResource("3_sfx")
+expand_icon = true
+
+[node name="SfxSlider" type="HSlider" parent="OverlayRoot/CenterContainer/Panel/VBox/AudioPanel/AudioVBox/SfxRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 100.0
+step = 1.0
+value = 85.0
+
+[node name="SfxPctLabel" type="Label" parent="OverlayRoot/CenterContainer/Panel/VBox/AudioPanel/AudioVBox/SfxRow"]
+custom_minimum_size = Vector2(46, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.92, 1, 1)
+text = "85%"
+horizontal_alignment = 2
+
+[node name="ControlsRow" type="HBoxContainer" parent="OverlayRoot/CenterContainer/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SteerBtn" type="Button" parent="OverlayRoot/CenterContainer/Panel/VBox/ControlsRow"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "TOUCH: BUTTONS"
+
+[node name="AutoGasBtn" type="Button" parent="OverlayRoot/CenterContainer/Panel/VBox/ControlsRow"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "AUTO-GAS: ON"
+
+[node name="ResumeBtn" type="Button" parent="OverlayRoot/CenterContainer/Panel/VBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "RESUME RACE"
+
+[node name="BottomRow" type="HBoxContainer" parent="OverlayRoot/CenterContainer/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="RestartBtn" type="Button" parent="OverlayRoot/CenterContainer/Panel/VBox/BottomRow"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "RESTART"
+
+[node name="MenuBtn" type="Button" parent="OverlayRoot/CenterContainer/Panel/VBox/BottomRow"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "MAIN MENU"

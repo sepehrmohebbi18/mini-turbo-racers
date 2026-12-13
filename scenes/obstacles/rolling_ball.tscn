@@ -1,0 +1,51 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/rolling_ball.gd" id="1_rb"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ball"]
+albedo_color = Color(0.18, 0.78, 0.98, 1)
+roughness = 0.14
+clearcoat_enabled = true
+clearcoat = 0.75
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stripe"]
+albedo_color = Color(1.0, 0.84, 0.14, 1)
+roughness = 0.16
+
+[sub_resource type="SphereMesh" id="SphereMesh_ball"]
+material = SubResource("StandardMaterial3D_ball")
+radius = 1.65
+height = 3.3
+radial_segments = 24
+rings = 14
+
+[sub_resource type="TorusMesh" id="TorusMesh_stripe"]
+material = SubResource("StandardMaterial3D_stripe")
+inner_radius = 1.52
+outer_radius = 1.72
+rings = 24
+ring_segments = 10
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_ball"]
+radius = 1.72
+
+[node name="RollingBall" type="Node3D" groups=["pf_entity"]]
+script = ExtResource("1_rb")
+
+[node name="BallPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.7, 0)
+
+[node name="BallMesh" type="MeshInstance3D" parent="BallPivot"]
+mesh = SubResource("SphereMesh_ball")
+
+[node name="Stripe1" type="MeshInstance3D" parent="BallPivot"]
+mesh = SubResource("TorusMesh_stripe")
+
+[node name="Stripe2" type="MeshInstance3D" parent="BallPivot"]
+transform = Transform3D(-4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("TorusMesh_stripe")
+
+[node name="HitArea" type="Area3D" parent="BallPivot"]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BallPivot/HitArea"]
+shape = SubResource("SphereShape3D_ball")

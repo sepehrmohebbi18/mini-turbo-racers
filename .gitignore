@@ -1,0 +1,8 @@
+# Godot 4 generated / local cache
+.godot/
+*.tmp
+*.log
+
+# Exported builds & preview screenshots (Web build is published on gh-pages)
+build/
+screenshots/

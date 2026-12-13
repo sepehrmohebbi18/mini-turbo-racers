@@ -124,7 +124,7 @@ func _get_bridge() -> JavaScriptObject:
 	if _bridge_checked:
 		return _bridge
 	_bridge_checked = true
-	if OS.has_feature("web"):
+	if OS.has_feature("web") and bool(JavaScriptBridge.eval("typeof globalThis." + _BRIDGE_GLOBAL + " !== 'undefined'")):
 		_bridge = JavaScriptBridge.get_interface(_BRIDGE_GLOBAL)
 	return _bridge
 

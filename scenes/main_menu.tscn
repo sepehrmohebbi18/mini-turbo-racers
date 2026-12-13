@@ -1,7 +1,6 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_mm"]
-[ext_resource type="PackedScene" path="res://assets/models/car_speedster.glb" id="2_body"]
 [ext_resource type="PackedScene" path="res://assets/models/toy_car_wheel.glb" id="3_wheel"]
 [ext_resource type="PackedScene" path="res://assets/models/showroom_podium.glb" id="4_podium"]
 [ext_resource type="Texture2D" path="res://assets/icons/ui/coin.png" id="5_coin"]
@@ -76,7 +75,7 @@ transform = Transform3D(-0.819152, 0, -0.573576, 0, 1, 0, 0.573576, 0, -0.819152
 [node name="Pedestal" parent="CarTurntable" instance=ExtResource("4_podium")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.02, 0)
 
-[node name="CarBody" parent="CarTurntable" instance=ExtResource("2_body")]
+[node name="CarBody" type="Node3D" parent="CarTurntable"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.16, 0)
 
 [node name="WheelFL" parent="CarTurntable" instance=ExtResource("3_wheel")]

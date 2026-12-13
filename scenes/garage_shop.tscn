@@ -1,7 +1,6 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/garage_shop.gd" id="1_gs"]
-[ext_resource type="PackedScene" path="res://assets/models/car_speedster.glb" id="2_body"]
 [ext_resource type="PackedScene" path="res://assets/models/toy_car_wheel.glb" id="3_wheel"]
 [ext_resource type="PackedScene" path="res://assets/models/showroom_podium.glb" id="4_podium"]
 [ext_resource type="Texture2D" path="res://assets/textures/menu_backdrop.jpg" id="5_bg"]
@@ -165,7 +164,7 @@ transform = Transform3D(-0.819152, 0, -0.573576, 0, 1, 0, 0.573576, 0, -0.819152
 [node name="Pedestal" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport/PreviewStage/CarTurntable" instance=ExtResource("4_podium")]
 transform = Transform3D(0.88, 0, 0, 0, 0.88, 0, 0, 0, 0.88, 0, -0.02, 0)
 
-[node name="CarBody" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport/PreviewStage/CarTurntable" instance=ExtResource("2_body")]
+[node name="CarBody" type="Node3D" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport/PreviewStage/CarTurntable"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.14, 0)
 
 [node name="WheelFL" parent="Margin/VBox/Content/LeftPanel/LeftVBox/PreviewFrame/PreviewContainer/SubViewport/PreviewStage/CarTurntable" instance=ExtResource("3_wheel")]

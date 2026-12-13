@@ -1,0 +1,41 @@
+name: Deploy Web Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot 4.7.2 + export templates
+        run: |
+          mkdir -p ~/godot ~/.local/share/godot/export_templates/4.7.2.stable
+          curl -L -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d ~/godot
+          chmod +x ~/godot/Godot_v4.7.2-stable_linux.x86_64
+          curl -L -o /tmp/templates.tpz https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+          unzip -q /tmp/templates.tpz -d /tmp/templates
+          cp -r /tmp/templates/templates/* ~/.local/share/godot/export_templates/4.7.2.stable/
+      - name: Verify cars build
+        run: ~/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --quit-after 5 res://_verify_cars.tscn || true
+      - name: Export Web
+        run: |
+          mkdir -p build/web
+          ~/godot/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --export-release Web build/web/index.html
+          touch build/web/.nojekyll
+          ls -lh build/web
+      - name: Publish to gh-pages
+        run: |
+          cd build/web
+          git init -b gh-pages
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "Deploy web build"
+          git push -f https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git gh-pages

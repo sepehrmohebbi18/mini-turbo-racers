@@ -584,7 +584,7 @@ func _refresh_all() -> void:
 	var cdata := GameState.get_car_data(SHOWCASE_CAR_ID)
 	CarVisuals.apply_car_appearance(
 		car_body, wheels, cdata,
-		"default", "none", "none"
+		"default", "none", "none", true
 	)
 	coin_label.text = "%d" % GameState.coins
 	if _steer_mode_lbl:

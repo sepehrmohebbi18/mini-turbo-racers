@@ -187,6 +187,8 @@ static func apply(track_holder: Node3D, track_id: String, road_pts: Array[Vector
 		root.add_child(mmi)
 	_batches.clear()
 	print("[DetailPass] ", track_id, " props=", variant, " batches=", batch_idx)
+	# Free-route rollout polish for the 7 non-Neon maps (Neon has its own v2 layer).
+	TrackEnvironmentBuilder.apply_rollout_polish(track_holder, track_id, road_pts)
 
 
 static func _build_prop(h: Node3D, track_id: String, v: int) -> void:

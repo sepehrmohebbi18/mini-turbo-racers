@@ -299,6 +299,11 @@ static func _get_mesh(key: String) -> Mesh:
 			sm.radial_segments = 8
 			sm.rings = 5
 			m = sm
+		"plane_1":
+			var pl := PlaneMesh.new()
+			pl.size = Vector2.ONE
+			pl.orientation = PlaneMesh.FACE_Z
+			m = pl
 		"disc_puddle":
 			var pm := CylinderMesh.new()
 			pm.top_radius = 0.5
@@ -484,8 +489,8 @@ static func _add_multimesh(parent: Node3D, mesh: Mesh, mat: Material, xforms: Ar
 	if mat != null:
 		mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if vis_end > 0.0:
-		mmi.visibility_range_end = vis_end
+	mmi.visibility_range_end = vis_end if vis_end > 0.0 else 320.0
+	mmi.visibility_range_end_margin = 24.0
 	parent.add_child(mmi)
 	return mmi
 
@@ -590,11 +595,11 @@ static func build_forest_environment(track_holder: Node3D, env_inst: Node, road_
 	var wood_mat := _make_tex_mat("forest_wood", TEX_WOOD_PLANKS, Color(0.64, 0.54, 0.44), 0.86, 2.0)
 	var wood_dark_mat := _make_tex_mat("forest_wood_dark", TEX_WOOD_PLANKS, Color(0.42, 0.32, 0.24), 0.88, 1.5)
 	var bark_mat := _make_color_mat("forest_bark", Color(0.24, 0.16, 0.10), 0.94)
-	var pine_dark_mat := _make_color_mat("forest_pine_dark", Color(0.08, 0.22, 0.10), 0.88)
-	var pine_mid_mat := _make_color_mat("forest_pine_mid", Color(0.12, 0.29, 0.13), 0.86)
-	var oak_canopy_mat := _make_color_mat("forest_oak", Color(0.15, 0.34, 0.13), 0.84)
-	var golden_canopy_mat := _make_color_mat("forest_gold", Color(0.32, 0.40, 0.15), 0.84)
-	var bush_mat := _make_color_mat("forest_bush", Color(0.12, 0.30, 0.12), 0.88)
+	var pine_dark_mat := _make_real_pbr_mat("forest_pine_dark", "Grass004", Color(0.22, 0.48, 0.26), 0.55, 0.0, 0.0, Color.BLACK, 0.0, false)
+	var pine_mid_mat := _make_real_pbr_mat("forest_pine_mid", "Grass004", Color(0.30, 0.62, 0.32), 0.55, 0.0, 0.0, Color.BLACK, 0.0, false)
+	var oak_canopy_mat := _make_real_pbr_mat("forest_oak", "Grass004", Color(0.38, 0.74, 0.34), 0.50, 0.0, 0.0, Color.BLACK, 0.0, false)
+	var golden_canopy_mat := _make_real_pbr_mat("forest_gold", "Grass004", Color(0.78, 0.86, 0.38), 0.50, 0.0, 0.0, Color.BLACK, 0.0, false)
+	var bush_mat := _make_real_pbr_mat("forest_bush", "Grass004", Color(0.32, 0.66, 0.30), 0.65, 0.0, 0.0, Color.BLACK, 0.0, false)
 	_add_scenic_horizon_ring(root, center, "forest", 44.0, 290.0, 120.0, Color(0.84, 0.88, 0.80, 0.82))
 	var rock_mat := _make_tex_mat("forest_rock", TEX_MOUNTAIN_CLIFF, Color(0.58, 0.62, 0.54), 0.92, 2.0)
 	var sign_yellow_mat := _make_color_mat("forest_sign_y", Color(0.96, 0.78, 0.14), 0.42)
@@ -814,12 +819,12 @@ static func build_mountain_environment(track_holder: Node3D, env_inst: Node, roa
 	var ground_mat := _make_tex_mat("mtn_ground", TEX_MOUNTAIN_GROUND, Color(0.96, 0.95, 0.93), 0.94, 22.0)
 	var cliff_mat := _make_tex_mat("mtn_cliff", TEX_MOUNTAIN_CLIFF, Color(0.86, 0.84, 0.82), 0.94, 4.0)
 	var cliff_far_mat := _make_tex_mat("mtn_cliff_far", TEX_MOUNTAIN_CLIFF, Color(0.66, 0.72, 0.80), 0.96, 3.0)
-	var snow_mat := _make_color_mat("mtn_snow_matte", Color(0.95, 0.96, 0.98), 0.90)
+	var snow_mat := _make_real_pbr_mat("mtn_snow_matte", "Snow010A", Color(0.97, 0.99, 1.02), 0.30, 0.0, 0.0, Color.BLACK, 0.0, false)
 	var steel_mat := _make_color_mat("mtn_steel_rail", Color(0.68, 0.71, 0.75), 0.56, 0.35)
 	var post_mat := _make_color_mat("mtn_steel_post", Color(0.28, 0.31, 0.36), 0.62, 0.38)
 	var sign_mat := _make_color_mat("mtn_sign_y", Color(0.98, 0.78, 0.12), 0.38, 0.08)
-	var pine_mat := _make_color_mat("mtn_pine", Color(0.08, 0.27, 0.16), 0.90)
-	var pine_snow_mat := _make_color_mat("mtn_pine_snow", Color(0.90, 0.93, 0.97), 0.88)
+	var pine_mat := _make_real_pbr_mat("mtn_pine", "Grass004", Color(0.24, 0.52, 0.36), 0.55, 0.0, 0.0, Color.BLACK, 0.0, false)
+	var pine_snow_mat := _make_real_pbr_mat("mtn_pine_snow", "Snow010A", Color(0.92, 0.96, 1.0), 0.45, 0.0, 0.0, Color.BLACK, 0.0, false)
 	var bark_mat := _make_color_mat("mtn_bark", Color(0.28, 0.20, 0.13), 0.92)
 
 	if env_inst:
@@ -1183,6 +1188,7 @@ static func build_volcano_environment(track_holder: Node3D, env_inst: Node, road
 		root.add_child(ol)
 
 
+
 # ==============================================================================
 # 3B. SANDY BEACH LOOP — Grounded Island, Ocean/Waves, Palms, Huts, Umbrellas, Islands
 # ==============================================================================
@@ -1212,9 +1218,9 @@ static func build_beach_environment(track_holder: Node3D, env_inst: Node, road_p
 	var wood_mat := _make_tex_mat("beach_wood", TEX_WOOD_PLANKS, Color(0.90, 0.78, 0.60), 0.84, 2.0)
 	var wood_dark_mat := _make_tex_mat("beach_wood_dark", TEX_WOOD_PLANKS, Color(0.62, 0.46, 0.30), 0.88, 1.5)
 	var palm_trunk_mat := _make_color_mat("beach_palm_trunk", Color(0.46, 0.32, 0.18), 0.90)
-	var palm_leaf_mat := _make_color_mat("beach_palm_leaf", Color(0.16, 0.58, 0.22), 0.74)
-	var palm_leaf_lt := _make_color_mat("beach_palm_leaf_lt", Color(0.28, 0.68, 0.24), 0.72)
-	var thatch_mat := _make_color_mat("beach_thatch", Color(0.86, 0.70, 0.34), 0.92)
+	var palm_leaf_mat := _make_real_pbr_mat("beach_palm_leaf", "Grass004", Color(0.36, 0.95, 0.42), 0.55, 0.0, 0.0, Color.BLACK, 0.0, false)
+	var palm_leaf_lt := _make_real_pbr_mat("beach_palm_leaf_lt", "Grass004", Color(0.52, 1.05, 0.46), 0.55, 0.0, 0.0, Color.BLACK, 0.0, false)
+	var thatch_mat := _make_real_pbr_mat("beach_thatch", "Ground054", Color(1.05, 0.88, 0.48), 0.45, 0.0, 0.0, Color.BLACK, 0.0, false)
 	var hut_wall_mat := _make_tex_mat("beach_hut_wall", TEX_WOOD_PLANKS, Color(0.82, 0.66, 0.44), 0.86, 2.0)
 	var rock_mat := _make_tex_mat("beach_rock", TEX_MOUNTAIN_CLIFF, Color(0.68, 0.64, 0.58), 0.90, 2.0)
 	var island_green_mat := _make_tex_mat("beach_isl_green", TEX_FOREST_GRASS, Color(0.62, 0.84, 0.56), 0.92, 5.0)
@@ -1489,9 +1495,9 @@ static func build_freezer_environment(track_holder: Node3D, env_inst: Node, road
 	snow_ground_mat.normal_scale = 0.58
 	snow_ground_mat.clearcoat_enabled = true
 	snow_ground_mat.clearcoat = 0.28
-	var snow_matte_mat := _make_color_mat("frost_snow_matte", Color(0.94, 0.97, 1.0), 0.86)
-	var snow_cap_near_mat := _make_color_mat("frost_snow_cap_near", Color(0.88, 0.93, 0.98), 0.88)
-	var snow_cap_far_mat := _make_color_mat("frost_snow_cap_far", Color(0.76, 0.84, 0.93), 0.92)
+	var snow_matte_mat := _make_real_pbr_mat("frost_snow_matte", "Snow010A", Color(0.96, 0.99, 1.03), 0.30, 0.0, 0.0, Color.BLACK, 0.0, false)
+	var snow_cap_near_mat := _make_real_pbr_mat("frost_snow_cap_near", "Snow010A", Color(0.90, 0.95, 1.0), 0.30, 0.0, 0.0, Color.BLACK, 0.0, false)
+	var snow_cap_far_mat := _make_real_pbr_mat("frost_snow_cap_far", "Snow010A", Color(0.78, 0.86, 0.96), 0.30, 0.0, 0.0, Color.BLACK, 0.0, false)
 	var cliff_mat := _make_tex_mat("frost_cliff", TEX_MOUNTAIN_CLIFF, Color(0.72, 0.82, 0.94), 0.84, 4.0)
 	var cliff_far_mat := _make_tex_mat("frost_cliff_far", TEX_MOUNTAIN_CLIFF, Color(0.56, 0.70, 0.86), 0.90, 3.0)
 	var lake_mat := _make_color_mat("frost_lake", Color(0.56, 0.84, 0.98), 0.10, 0.12, Color(0.18, 0.44, 0.68), 0.25)
@@ -1503,8 +1509,8 @@ static func build_freezer_environment(track_holder: Node3D, env_inst: Node, road
 	var rail_ice_mat := _make_color_mat("frost_rail", Color(0.74, 0.90, 0.98), 0.28, 0.20)
 	var post_ice_mat := _make_color_mat("frost_post", Color(0.28, 0.42, 0.56), 0.48, 0.32)
 	var lantern_mat := _make_color_mat("frost_lantern", Color(0.42, 0.96, 1.0), 0.15, 0.0, Color(0.32, 0.92, 1.0), 1.85)
-	var pine_dark_mat := _make_color_mat("frost_pine_dark", Color(0.08, 0.26, 0.18), 0.88)
-	var pine_snow_mat := _make_color_mat("frost_pine_snow", Color(0.92, 0.96, 1.0), 0.84)
+	var pine_dark_mat := _make_real_pbr_mat("frost_pine_dark", "Grass004", Color(0.24, 0.54, 0.40), 0.55, 0.0, 0.0, Color.BLACK, 0.0, false)
+	var pine_snow_mat := _make_real_pbr_mat("frost_pine_snow", "Snow010A", Color(0.94, 0.98, 1.02), 0.45, 0.0, 0.0, Color.BLACK, 0.0, false)
 	var bark_mat := _make_color_mat("frost_bark", Color(0.28, 0.21, 0.16), 0.92)
 
 	# 1. Grounded snowy terrain floor extending to the horizon (top surface at y = 4.15)
@@ -1744,10 +1750,10 @@ static func _get_neon_building_mesh(archetype_idx: int) -> Mesh:
 	var mat_trim := _make_neon_arch_mat("na_trim", TEX_NEON_CONCRETE, Color(0.90, 0.93, 0.98), 0.76, 0.05, true)
 	var mat_metal := _make_neon_arch_mat("na_metal", TEX_NEON_METAL, Color(0.64, 0.70, 0.80), 0.40, 0.65, true)
 	var mat_glass_dark := _make_neon_arch_mat("na_glass_dark", "", Color(0.11, 0.19, 0.32), 0.08, 0.40, false, 0.95, "", Color(0.06, 0.12, 0.24), 0.22)
-	var mat_win_lit := _make_neon_arch_mat("na_win_lit", TEX_NEON_WINDOW_LIT, Color(0.92, 0.90, 0.86), 0.14, 0.12, false, 0.78, TEX_NEON_WINDOW_LIT, Color(1.0, 0.94, 0.86), 0.58)
+	var mat_win_lit := _make_neon_arch_mat("na_win_lit", TEX_NEON_WINDOW_LIT, Color(0.92, 0.90, 0.86), 0.14, 0.12, false, 0.78, TEX_NEON_WINDOW_LIT, Color(1.0, 0.90, 0.78), 0.98)
 	var mat_awning := _make_neon_arch_mat("na_awning_%d" % archetype_idx, TEX_NEON_METAL, awning_col, 0.68, 0.12, true)
-	var mat_sign := _make_neon_arch_mat("na_sign", TEX_NEON_SIGNS, Color(0.84, 0.84, 0.88), 0.22, 0.0, false, 0.30, TEX_NEON_SIGNS, Color(1.0, 1.0, 1.0), 0.92)
-	var mat_accent := _make_neon_arch_mat("na_accent_%d" % archetype_idx, "", accent_col, 0.16, 0.0, false, 0.0, "", accent_col, 1.45)
+	var mat_sign := _make_neon_arch_mat("na_sign", TEX_NEON_SIGNS, Color(0.84, 0.84, 0.88), 0.22, 0.0, false, 0.30, TEX_NEON_SIGNS, Color(1.0, 1.0, 1.0), 1.38)
+	var mat_accent := _make_neon_arch_mat("na_accent_%d" % archetype_idx, "", accent_col, 0.16, 0.0, false, 0.0, "", accent_col, 1.95)
 	var mat_sidewalk := _make_neon_arch_mat("na_sidewalk", TEX_NEON_SIDEWALK, Color(0.86, 0.90, 0.96), 0.42, 0.06, true, 0.42)
 
 	var mat_lookup := {
@@ -2107,6 +2113,555 @@ static func build_neon_environment(track_holder: Node3D, env_inst: Node, road_pt
 			ol.shadow_enabled = false
 			root.add_child(ol)
 
+	_add_neon_free_props(root, road_pts, rights, fwds)
+	_add_neon_wet_polish(root, road_pts, rights, fwds)
+
+
+# Free-route (CC0) realistic props + Blender facades, distance-culled (LOD by
+# visibility range, shadows off). Grounded on the sidewalk/plaza deck
+# (top ~y3.93) or city ground (y3.6), never on the elevated roadbed.
+static var _neon_prop_mats: Dictionary = {}
+
+static func _boost_neon_prop_mat(orig: Material) -> Material:
+	if orig == null or not (orig is StandardMaterial3D):
+		return orig
+	var key := orig.resource_name
+	if _neon_prop_mats.has(key):
+		return _neon_prop_mats[key]
+	var m := (orig as StandardMaterial3D).duplicate() as StandardMaterial3D
+	var base := key.split(".")[0]
+	match base:
+		"LitWarm":
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.62, 0.26)
+			m.emission_energy_multiplier = 2.0
+		"LitCool":
+			m.emission_enabled = true
+			m.emission = Color(0.48, 0.72, 1.0)
+			m.emission_energy_multiplier = 1.7
+		"Neon":
+			m.emission_enabled = true
+			m.emission_energy_multiplier = 2.7
+		"ShopGlass":
+			m.albedo_color = Color(0.10, 0.13, 0.18)
+			m.metallic = 0.65
+			m.roughness = 0.08
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.70, 0.38)
+			m.emission_energy_multiplier = 0.55
+		"DarkGlass":
+			m.metallic = 0.90
+			m.roughness = 0.05
+		"street_lamp_01_bulb":
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.80, 0.50)
+			m.emission_energy_multiplier = 2.4
+		"street_lamp_01_glass":
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.78, 0.48)
+			m.emission_energy_multiplier = 0.7
+	_neon_prop_mats[key] = m
+	return m
+
+
+static func _add_neon_free_props(root: Node3D, road_pts: Array[Vector3], rights: Array[Vector3], fwds: Array[Vector3]) -> void:
+	# file, lateral offset, scale, step (road pts), start, base y, vis range, yaw jitter
+	var defs := [
+		{"file": "asset_street_lamp_01", "off": 8.6, "scale": 1.55, "step": 9, "start": 2, "y": 3.93, "vis": 100.0, "yaw_off": PI * 0.5},
+		{"file": "asset_Barrel_01", "off": 8.8, "scale": 1.15, "step": 13, "start": 5, "y": 3.93, "vis": 75.0, "yaw_off": 0.4},
+		{"file": "asset_plastic_crate_01", "off": 9.4, "scale": 2.6, "step": 15, "start": 8, "y": 3.93, "vis": 75.0, "yaw_off": 0.3},
+		{"file": "asset_covered_car", "off": 11.8, "scale": 1.0, "step": 34, "start": 12, "y": 3.93, "vis": 110.0, "yaw_off": 0.0},
+		{"file": "neon_building_1", "off": 26.0, "scale": 0.95, "step": 51, "start": 6, "y": 3.60, "vis": 190.0, "yaw_off": 0.0},
+		{"file": "neon_building_2", "off": 26.5, "scale": 0.92, "step": 51, "start": 23, "y": 3.60, "vis": 190.0, "yaw_off": 0.0},
+		{"file": "neon_building_3", "off": 26.0, "scale": 0.98, "step": 51, "start": 40, "y": 3.60, "vis": 190.0, "yaw_off": 0.0},
+	]
+	var n := road_pts.size()
+	for di in range(defs.size()):
+		var d: Dictionary = defs[di]
+		var path := "res://assets/models/" + str(d["file"]) + "_opt.glb"
+		if not ResourceLoader.exists(path):
+			path = "res://assets/models/" + str(d["file"]) + ".glb"
+		if not ResourceLoader.exists(path):
+			continue
+		var packed := load(path) as PackedScene
+		if packed == null:
+			continue
+		var step := int(d["step"])
+		var k := 0
+		for i in range(int(d["start"]), n, step):
+			var side := 1.0 if (k % 2 == 0) else -1.0
+			var jitter := (_hash_f(i * 17 + di * 131) - 0.5) * 3.0
+			var pos := road_pts[i] + rights[i] * float(d["off"]) * side + fwds[i] * jitter
+			pos.y = float(d["y"])
+			if _min_road_clearance_xz(pos, road_pts) < float(d["off"]) - 2.5:
+				k += 1
+				continue
+			var inst := packed.instantiate() as Node3D
+			inst.position = pos
+			var to_road := -rights[i] * side
+			inst.rotation.y = atan2(to_road.x, to_road.z) + float(d["yaw_off"]) * side \
+				+ (_hash_f(i * 23 + di * 57) - 0.5) * 0.35
+			inst.scale = Vector3.ONE * float(d["scale"])
+			root.add_child(inst)
+			_set_visibility_range_recursive(inst, float(d["vis"]))
+			for mi in _all_mesh_instances(inst):
+				if mi.mesh == null:
+					continue
+				for s in range(mi.mesh.get_surface_count()):
+					var orig := mi.mesh.surface_get_material(s)
+					if orig != null:
+						mi.set_surface_override_material(s, _boost_neon_prop_mat(orig))
+			k += 1
+
+
+static func _all_mesh_instances(node: Node) -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	if node is MeshInstance3D:
+		out.append(node as MeshInstance3D)
+	for c in node.get_children():
+		out.append_array(_all_mesh_instances(c))
+	return out
+
+
+# Wet-night polish layer (visual only, layout/gameplay untouched):
+# fake neon reflection streaks in puddles on the asphalt, soft storefront
+# glow planes, vertical neon sign blades, sparse steam vents. All batched
+# MultiMesh (3+3+4 draw calls) except 10 small steam emitters.
+static func _add_neon_wet_polish(root: Node3D, road_pts: Array[Vector3], rights: Array[Vector3], fwds: Array[Vector3]) -> void:
+	var n := road_pts.size()
+	var streak_cols := [Color(0.16, 0.90, 1.0), Color(1.0, 0.20, 0.82), Color(1.0, 0.72, 0.30)]
+	var streak_xforms: Array = [[], [], []]
+	var glow_cols := [Color(1.0, 0.72, 0.38), Color(0.45, 0.80, 1.0), Color(1.0, 0.35, 0.85)]
+	var glow_xforms: Array = [[], [], []]
+	var sign_cols := [Color(0.16, 0.96, 1.0), Color(1.0, 0.18, 0.82), Color(1.0, 0.55, 0.14), Color(0.30, 1.0, 0.55)]
+	var sign_xforms: Array = [[], [], [], []]
+
+	for i in range(n):
+		var fwd := fwds[i]
+		var right := rights[i]
+		var flat_basis := Basis(right, Vector3.UP, -fwd).orthonormalized()
+		# Puddle reflection streaks: elongated, additive, hugging the asphalt.
+		if i % 2 == 0:
+			for side: float in [-1.0, 1.0]:
+				var h1 := _hash_f(i * 31 + (7 if side > 0.0 else 13))
+				if h1 < 0.22:
+					continue
+				var lat := side * (1.6 + h1 * 3.9)
+				var pos := road_pts[i] + right * lat + fwd * ((_hash_f(i * 37) - 0.5) * 3.0)
+				pos.y = road_pts[i].y + 0.045
+				var w := 0.45 + _hash_f(i * 41) * 1.05
+				var len_z := 2.6 + _hash_f(i * 43) * 3.8
+				var ci := 0 if side > 0.0 else 1
+				if _hash_f(i * 47) > 0.82:
+					ci = 2
+				(streak_xforms[ci] as Array).append(
+					Transform3D(flat_basis.scaled_local(Vector3(w, 0.02, len_z)), pos))
+		# Storefront glow + sign blades on the building line.
+		if i % 3 == 0:
+			for side: float in [-1.0, 1.0]:
+				var h2 := _hash_f(i * 53 + (3 if side > 0.0 else 19))
+				if h2 < 0.30:
+					continue
+				var gpos := road_pts[i] + right * (side * 20.4)
+				gpos.y = 5.6 + h2 * 0.8
+				if _min_road_clearance_xz(gpos, road_pts) < 17.0:
+					continue
+				var gb := Basis(-fwd * side, Vector3.UP, -right * side).orthonormalized()
+				var gw := 6.5 + h2 * 4.5
+				(glow_xforms[int(h2 * 2.99) % 3] as Array).append(
+					Transform3D(gb.scaled_local(Vector3(gw, 3.1, 1.0)), gpos))
+				if h2 > 0.55:
+					var spos := road_pts[i] + right * (side * 19.6) + fwd * ((_hash_f(i * 59) - 0.5) * 4.0)
+					spos.y = 8.6 + _hash_f(i * 61) * 3.4
+					(sign_xforms[int(_hash_f(i * 67) * 3.99) % 4] as Array).append(
+						Transform3D(flat_basis.scaled_local(Vector3(0.20, 2.9, 1.15)), spos))
+
+	var box_m := _get_mesh("box_1")
+	for ci in range(3):
+		var arr: Array[Transform3D] = []
+		arr.assign(streak_xforms[ci])
+		if arr.is_empty():
+			continue
+		var sm := StandardMaterial3D.new()
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		sm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		sm.albedo_texture = PBR.get_contact_ao_texture()
+		sm.albedo_color = Color(streak_cols[ci], 0.44)
+		sm.render_priority = 2
+		_add_multimesh(root, box_m, sm, arr, false)
+	for ci in range(3):
+		var arr: Array[Transform3D] = []
+		arr.assign(glow_xforms[ci])
+		if arr.is_empty():
+			continue
+		var gm := StandardMaterial3D.new()
+		gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		gm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		gm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		gm.albedo_texture = PBR.get_contact_ao_texture()
+		gm.albedo_color = Color(glow_cols[ci], 0.24)
+		gm.render_priority = 1
+		_add_multimesh(root, _get_mesh("plane_1"), gm, arr, false)
+	for ci in range(4):
+		var arr: Array[Transform3D] = []
+		arr.assign(sign_xforms[ci])
+		if arr.is_empty():
+			continue
+		var nm := _make_color_mat("neon_sign_blade_%d" % ci, sign_cols[ci], 0.16, 0.0, sign_cols[ci], 2.6)
+		_add_multimesh(root, box_m, nm, arr, false)
+
+	# Sparse steam vents at the curb (10 emitters, 14 soft puffs each).
+	var steam_mat := StandardMaterial3D.new()
+	steam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	steam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	steam_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	steam_mat.albedo_color = Color(0.78, 0.86, 1.0, 0.10)
+	var puff := SphereMesh.new()
+	puff.radius = 0.55
+	puff.height = 1.1
+	puff.radial_segments = 8
+	puff.rings = 5
+	puff.material = steam_mat
+	var steam_pm := ParticleProcessMaterial.new()
+	steam_pm.direction = Vector3(0, 1, 0)
+	steam_pm.spread = 14.0
+	steam_pm.initial_velocity_min = 0.65
+	steam_pm.initial_velocity_max = 1.25
+	steam_pm.gravity = Vector3(0, 0.32, 0)
+	steam_pm.damping_min = 0.4
+	steam_pm.damping_max = 0.8
+	steam_pm.scale_min = 0.75
+	steam_pm.scale_max = 1.7
+	for k in range(10):
+		var i := (k * n) / 10 + 4
+		if i >= n:
+			continue
+		var side := 1.0 if k % 2 == 0 else -1.0
+		var p := GPUParticles3D.new()
+		p.amount = 14
+		p.lifetime = 2.6
+		p.preprocess = 2.6
+		p.process_material = steam_pm
+		p.draw_pass_1 = puff
+		p.visibility_aabb = AABB(Vector3(-4, -1, -4), Vector3(8, 7, 8))
+		p.position = road_pts[i] + rights[i] * (side * 7.4) + Vector3(0, 0.15, 0)
+		root.add_child(p)
+
+
+static func _set_visibility_range_recursive(node: Node, range_end: float) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).visibility_range_end = range_end
+		(node as GeometryInstance3D).visibility_range_end_margin = 12.0
+		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in node.get_children():
+		_set_visibility_range_recursive(c, range_end)
+
+
+# ==============================================================================
+# ROLLOUT POLISH (all 7 non-Neon maps, free-route method as Neon v2):
+# real CC0 PBR maps (ambientCG, assets/textures/pbr_rollout) on roadside
+# aprons + scenery facades, Poly Haven CC0 props (decimated _opt GLBs),
+# themed scatter/glow batches and accent lights. Visual only: layouts,
+# themes, gameplay, shortcuts and obstacles untouched. Everything batched
+# MultiMesh or sparse prop instances, shadows off, LOD visibility ranges.
+# Called from TrackDetailPass.apply for every track except neon.
+# ==============================================================================
+
+const PBR_ROLLOUT_DIR := "res://assets/textures/pbr_rollout/"
+
+static func _make_real_pbr_mat(key: String, base_id: String, tint: Color, uv_scale: float = 0.22, metallic: float = 0.0, clearcoat: float = 0.0, emission_col: Color = Color.BLACK, emission_energy: float = 0.0, rough_tex_on: bool = true) -> StandardMaterial3D:
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var m := StandardMaterial3D.new()
+	var col_tex := _load_tex(PBR_ROLLOUT_DIR + base_id + "_Color.jpg")
+	if col_tex != null:
+		m.albedo_texture = col_tex
+	var norm_tex := _load_tex(PBR_ROLLOUT_DIR + base_id + "_NormalGL.jpg")
+	if norm_tex != null:
+		m.normal_enabled = true
+		m.normal_texture = norm_tex
+		m.normal_scale = 0.85
+	var rough_tex := _load_tex(PBR_ROLLOUT_DIR + base_id + "_Roughness.jpg") if rough_tex_on else null
+	if rough_tex != null:
+		m.roughness_texture = rough_tex
+	m.albedo_color = tint
+	m.roughness = 1.0 if rough_tex_on else 0.92
+	m.metallic = metallic
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3(uv_scale, uv_scale, uv_scale)
+	if clearcoat > 0.0:
+		m.clearcoat_enabled = true
+		m.clearcoat = clearcoat
+		m.clearcoat_roughness = 0.18
+	if emission_energy > 0.0:
+		m.emission_enabled = true
+		m.emission = emission_col
+		m.emission_energy_multiplier = emission_energy
+	_mat_cache[key] = m
+	return m
+
+
+static func _rollout_theme(track_id: String) -> Dictionary:
+	match track_id:
+		"forest":
+			return {"apron": ["Grass004", Color(0.50, 0.74, 0.40)], "facade": ["Rock058", Color(0.62, 0.78, 0.58)],
+				"roof": Color(0.16, 0.42, 0.18), "accent": Color(1.0, 0.78, 0.30), "glow": Color(0.80, 1.0, 0.42),
+				"light": Color(1.0, 0.90, 0.62), "light_e": 0.55, "ground_y": 1.85, "facade_off": 27.0}
+		"mountain":
+			return {"apron": ["Gravel043", Color(0.70, 0.72, 0.78)], "facade": ["Rock058", Color(0.92, 0.96, 1.05)],
+				"roof": Color(0.95, 0.97, 1.0), "accent": Color(0.98, 0.55, 0.16), "glow": Color(0.75, 0.90, 1.0),
+				"light": Color(0.82, 0.90, 1.0), "light_e": 0.50, "ground_y": 1.30, "facade_off": 28.0}
+		"volcano":
+			return {"apron": ["Rock058", Color(0.30, 0.24, 0.24)], "facade": ["Rock058", Color(0.30, 0.23, 0.24)],
+				"roof": Color(0.16, 0.12, 0.13), "accent": Color(1.0, 0.42, 0.08), "glow": Color(1.0, 0.55, 0.14),
+				"light": Color(1.0, 0.48, 0.16), "light_e": 0.85, "ground_y": 2.40, "facade_off": 26.0}
+		"beach":
+			return {"apron": ["Ground054", Color(0.94, 0.85, 0.66)], "facade": ["Ground054", Color(0.98, 0.86, 0.66)],
+				"roof": Color(0.82, 0.64, 0.30), "accent": Color(0.10, 0.78, 0.86), "glow": Color(1.0, 0.88, 0.45),
+				"light": Color(1.0, 0.94, 0.78), "light_e": 0.50, "ground_y": 2.35, "facade_off": 27.0}
+		"freezer":
+			return {"apron": ["Snow010A", Color(0.89, 0.94, 1.0)], "facade": ["Ice003", Color(0.78, 0.94, 1.05)],
+				"roof": Color(0.94, 0.97, 1.0), "accent": Color(0.35, 0.92, 1.0), "glow": Color(0.55, 0.95, 1.0),
+				"light": Color(0.65, 0.88, 1.0), "light_e": 0.60, "ground_y": 4.15, "facade_off": 27.0}
+		"bedroom":
+			return {"apron": ["WoodFloor051", Color(1.02, 0.94, 0.84)], "facade": ["WoodFloor051", Color(0.86, 0.72, 0.92)],
+				"roof": Color(0.95, 0.55, 0.62), "accent": Color(1.0, 0.82, 0.22), "glow": Color(1.0, 0.85, 0.45),
+				"light": Color(1.0, 0.88, 0.66), "light_e": 0.65, "ground_y": -999.0, "facade_off": 27.0}
+		"kitchen":
+			return {"apron": ["Tiles143", Color(1.0, 0.98, 0.94)], "facade": ["WoodFloor051", Color(0.72, 0.88, 0.80)],
+				"roof": Color(0.96, 0.94, 0.90), "accent": Color(0.92, 0.30, 0.20), "glow": Color(1.0, 0.90, 0.60),
+				"light": Color(1.0, 0.92, 0.74), "light_e": 0.60, "ground_y": -999.0, "facade_off": 27.0}
+	return {}
+
+
+# file, lateral offset, scale, step (road pts), start, visibility range
+static func _rollout_prop_defs(track_id: String) -> Array:
+	match track_id:
+		"forest":
+			return [
+				["asset_tree_stump_01", 10.6, 1.9, 17, 3, 95.0],
+				["asset_fern_02", 9.4, 2.6, 11, 5, 80.0],
+				["asset_rock_moss_set_01", 13.5, 0.62, 23, 7, 130.0],
+				["asset_wooden_crate_01", 9.8, 2.4, 19, 9, 85.0],
+				["asset_barrel_03", 10.0, 1.7, 21, 13, 85.0],
+				["asset_dead_tree_trunk", 11.2, 1.7, 27, 15, 110.0],
+			]
+		"mountain":
+			return [
+				["asset_rock_07", 10.4, 13.0, 13, 4, 110.0],
+				["asset_street_lamp_01", 8.9, 1.5, 17, 6, 100.0],
+				["asset_wooden_crate_01", 9.8, 2.4, 23, 8, 85.0],
+				["asset_barrel_03", 10.0, 1.7, 25, 12, 85.0],
+				["asset_dead_tree_trunk", 11.2, 1.6, 29, 16, 110.0],
+			]
+		"volcano":
+			return [
+				["asset_moon_rock_01", 10.6, 15.0, 11, 3, 110.0],
+				["asset_Barrel_01", 9.7, 1.25, 17, 7, 85.0],
+				["asset_rock_07", 11.4, 11.0, 19, 11, 110.0],
+				["asset_dead_tree_trunk", 11.6, 1.8, 23, 14, 110.0],
+			]
+		"beach":
+			return [
+				["asset_wooden_bucket_01", 9.5, 2.4, 15, 4, 80.0],
+				["asset_planter_box_01", 10.6, 2.4, 19, 8, 90.0],
+				["asset_barrel_03", 10.0, 1.7, 21, 12, 85.0],
+				["asset_wooden_crate_01", 9.9, 2.4, 23, 16, 85.0],
+				["asset_rock_07", 12.4, 10.0, 27, 6, 110.0],
+			]
+		"freezer":
+			return [
+				["asset_rock_07", 10.6, 12.0, 13, 4, 110.0],
+				["asset_street_lamp_01", 8.9, 1.5, 17, 6, 100.0],
+				["asset_wooden_crate_01", 9.8, 2.4, 19, 9, 85.0],
+				["asset_barrel_03", 10.0, 1.7, 23, 13, 85.0],
+			]
+		"bedroom":
+			return [
+				["asset_wooden_crate_01", 10.2, 2.6, 17, 3, 90.0],
+				["asset_potted_plant_01", 11.2, 2.4, 23, 7, 100.0],
+				["asset_alarm_clock_01", 13.5, 15.0, 29, 5, 130.0],
+				["asset_plastic_crate_01", 10.6, 2.6, 19, 13, 90.0],
+				["asset_dining_chair_02", 15.5, 3.4, 37, 11, 140.0],
+				["asset_round_wooden_table_01", 16.5, 3.2, 41, 19, 140.0],
+			]
+		"kitchen":
+			return [
+				["asset_wooden_bucket_01", 9.7, 2.6, 19, 3, 85.0],
+				["asset_potted_plant_01", 11.2, 2.4, 23, 5, 100.0],
+				["asset_dining_chair_02", 15.5, 3.4, 37, 7, 140.0],
+				["asset_wooden_crate_01", 10.2, 2.6, 17, 9, 90.0],
+				["asset_planter_box_01", 11.2, 2.6, 21, 13, 95.0],
+				["asset_round_wooden_table_01", 16.5, 3.2, 41, 15, 140.0],
+			]
+	return []
+
+
+static func apply_rollout_polish(track_holder: Node3D, track_id: String, road_pts: Array[Vector3]) -> void:
+	if track_id == "neon" or road_pts.size() < 12:
+		return
+	var th := _rollout_theme(track_id)
+	if th.is_empty():
+		return
+	var root := Node3D.new()
+	root.name = "RolloutPolish_" + track_id
+	track_holder.add_child(root)
+	var n := road_pts.size()
+	var frames := _compute_road_frames(road_pts)
+	var fwds: Array[Vector3] = frames["fwds"]
+	var rights: Array[Vector3] = frames["rights"]
+	var apron_info: Array = th["apron"]
+	var facade_info: Array = th["facade"]
+	var clearcoat := 0.45 if track_id in ["freezer", "beach", "kitchen"] else 0.0
+	var apron_mat := _make_real_pbr_mat("roll_apron_" + track_id, str(apron_info[0]), apron_info[1], 0.20, 0.0, clearcoat)
+	var facade_mat := _make_real_pbr_mat("roll_facade_" + track_id, str(facade_info[0]), facade_info[1], 0.16, 0.0, clearcoat * 0.7,
+		Color(1.0, 0.40, 0.08) if track_id == "volcano" else Color.BLACK, 0.22 if track_id == "volcano" else 0.0)
+	var roof_mat := _make_color_mat("roll_roof_" + track_id, th["roof"], 0.88)
+	var accent_mat := _make_color_mat("roll_accent_" + track_id, th["accent"], 0.35, 0.0, th["accent"], 1.15)
+	var glow_mat := _make_color_mat("roll_glow_" + track_id, th["glow"], 0.25, 0.0, th["glow"], 2.0)
+	var box_m := _get_mesh("box_1")
+
+	# 1. Real-PBR roadside apron terraces (top just below road level).
+	var apron_xforms: Array[Transform3D] = []
+	for i in range(n):
+		var p0 := road_pts[i]
+		var p1 := road_pts[(i + 1) % n]
+		var seg_len := Vector3(p1.x - p0.x, 0.0, p1.z - p0.z).length()
+		if seg_len < 0.3:
+			continue
+		var fwd := fwds[i]
+		var right := rights[i]
+		var flat_basis := Basis(right, Vector3.UP, -fwd).orthonormalized()
+		var mid := (p0 + p1) * 0.5
+		for side: float in [-1.0, 1.0]:
+			if _is_shortcut_gap(i, side):
+				continue
+			var pos := Vector3(mid.x, mid.y - 1.10, mid.z) + right * (side * 9.35)
+			if min_shortcut_clearance_xz(pos) < 7.0:
+				continue
+			apron_xforms.append(Transform3D(flat_basis.scaled_local(Vector3(5.3, 1.6, seg_len + 0.55)), pos))
+	_add_multimesh(root, box_m, apron_mat, apron_xforms, false, 190.0)
+
+	# 2. PBR scenery facade band (cliffs / dunes / ice walls / giant furniture
+	#    blocks) with roof slab + glowing accent strip, well clear of the road.
+	var facade_xforms: Array[Transform3D] = []
+	var roof_xforms: Array[Transform3D] = []
+	var accent_xforms: Array[Transform3D] = []
+	var ground_y := float(th["ground_y"])
+	var facade_off := float(th["facade_off"])
+	var placed: Array[Vector3] = []
+	for i in range(0, n, 6):
+		for side: float in [-1.0, 1.0]:
+			var seed_i := i * 37 + (11 if side > 0.0 else 23)
+			if _hash_f(seed_i) < 0.28:
+				continue
+			var off := facade_off + _hash_f(seed_i + 1) * 9.0
+			var pos := road_pts[i] + rights[i] * (side * off)
+			var w := 10.0 + _hash_f(seed_i + 2) * 7.0
+			var h := 9.0 + _hash_f(seed_i + 3) * 11.0
+			if ground_y < -100.0:
+				h *= 0.52
+				w *= 0.85
+			var d := 8.0 + _hash_f(seed_i + 4) * 5.0
+			if _min_road_clearance_xz(pos, road_pts) < off - 4.0:
+				continue
+			var overlaps := false
+			for fp in placed:
+				var dx := pos.x - fp.x
+				var dz := pos.z - fp.z
+				if dx * dx + dz * dz < (w * 0.95) * (w * 0.95):
+					overlaps = true
+					break
+			if overlaps:
+				continue
+			placed.append(pos)
+			var base_y := ground_y if ground_y > -100.0 else road_pts[i].y - 0.35
+			var to_road := -rights[i] * side
+			var yaw := atan2(to_road.x, to_road.z) + (_hash_f(seed_i + 5) - 0.5) * 0.30
+			var bb := Basis(Vector3.UP, yaw)
+			if ground_y > -100.0:
+				# Outdoor: tapered hex cliff/dune/ice spires with cone caps.
+				facade_xforms.append(Transform3D(bb.scaled_local(Vector3(w * 0.62, h, d * 0.62)), Vector3(pos.x, base_y + h * 0.5 - 0.4, pos.z)))
+				roof_xforms.append(Transform3D(bb.scaled_local(Vector3(w * 0.46, h * 0.30, d * 0.46)), Vector3(pos.x, base_y + h + h * 0.13 - 0.4, pos.z)))
+			else:
+				facade_xforms.append(Transform3D(bb.scaled_local(Vector3(w, h, d)), Vector3(pos.x, base_y + h * 0.5 - 0.4, pos.z)))
+				roof_xforms.append(Transform3D(bb.scaled_local(Vector3(w + 1.1, 0.85, d + 1.1)), Vector3(pos.x, base_y + h - 0.15, pos.z)))
+			if track_id in ["volcano", "freezer", "bedroom", "kitchen"]:
+				var strip_pos := Vector3(pos.x, base_y + h * 0.62, pos.z) + to_road * (d * 0.42 + 0.10)
+				accent_xforms.append(Transform3D(bb.scaled_local(Vector3(w * 0.60, 0.42, 0.20)), strip_pos))
+	var facade_mesh: Mesh = _get_mesh("pillar_6") if ground_y > -100.0 else box_m
+	var roof_mesh: Mesh = _get_mesh("cone_6") if ground_y > -100.0 else box_m
+	_add_multimesh(root, facade_mesh, facade_mat, facade_xforms, false, 300.0)
+	_add_multimesh(root, roof_mesh, roof_mat, roof_xforms, false, 300.0)
+	_add_multimesh(root, box_m, accent_mat, accent_xforms, false, 260.0)
+
+	# 3. Themed ground scatter (PBR rocks / mounds) + glow motes, 2 batches.
+	var scatter_xforms: Array[Transform3D] = []
+	var glow_xforms: Array[Transform3D] = []
+	for i in range(0, n, 2):
+		var side := 1.0 if (i / 2) % 2 == 0 else -1.0
+		var off := 8.3 + _hash_f(i * 41) * 3.4
+		var pos := road_pts[i] + rights[i] * (side * off) + fwds[i] * ((_hash_f(i * 43) - 0.5) * 3.0)
+		if min_shortcut_clearance_xz(pos) >= 6.5 and _min_road_clearance_xz(pos, road_pts) >= 7.4:
+			var s := (0.55 + _hash_f(i * 47) * 1.15) * (0.55 if track_id in ["bedroom", "kitchen"] else 1.0)
+			var bb := Basis(Vector3.UP, _hash_f(i * 53) * TAU).scaled_local(Vector3(s * 1.25, s * 0.62, s))
+			scatter_xforms.append(Transform3D(bb, Vector3(pos.x, road_pts[i].y - 0.30 + s * 0.22, pos.z)))
+		if i % 6 == 0:
+			var gpos := road_pts[i] + rights[i] * (-side * (7.8 + _hash_f(i * 59) * 3.6))
+			if min_shortcut_clearance_xz(gpos) >= 6.0:
+				var gs := 0.16 + _hash_f(i * 61) * 0.14
+				glow_xforms.append(Transform3D(Basis.IDENTITY.scaled_local(Vector3.ONE * gs),
+					Vector3(gpos.x, road_pts[i].y + 0.7 + _hash_f(i * 67) * 1.9, gpos.z)))
+	_add_multimesh(root, _get_mesh("rock_6x4"), facade_mat, scatter_xforms, false, 130.0)
+	_add_multimesh(root, _get_mesh("sphere_6x4"), glow_mat, glow_xforms, false, 100.0)
+
+	# 4. Sparse Poly Haven CC0 props on the apron, LOD-culled, no shadows.
+	var prop_count := 0
+	for def: Array in _rollout_prop_defs(track_id):
+		var path := "res://assets/models/" + str(def[0]) + "_opt.glb"
+		if not ResourceLoader.exists(path):
+			continue
+		var packed := load(path) as PackedScene
+		if packed == null:
+			continue
+		var off := float(def[1])
+		var k := 0
+		for i in range(int(def[4]), n, int(def[3])):
+			var side := 1.0 if k % 2 == 0 else -1.0
+			k += 1
+			var pos := road_pts[i] + rights[i] * (side * off) + fwds[i] * ((_hash_f(i * 71) - 0.5) * 2.4)
+			if _min_road_clearance_xz(pos, road_pts) < off - 2.6 or min_shortcut_clearance_xz(pos) < 7.5:
+				continue
+			var inst := packed.instantiate() as Node3D
+			inst.position = Vector3(pos.x, road_pts[i].y - 0.32, pos.z)
+			var to_road := -rights[i] * side
+			inst.rotation.y = atan2(to_road.x, to_road.z) + (_hash_f(i * 73) - 0.5) * 0.8
+			inst.scale = Vector3.ONE * float(def[2]) * (0.9 + _hash_f(i * 79) * 0.25)
+			root.add_child(inst)
+			_set_visibility_range_recursive(inst, float(def[5]))
+			prop_count += 1
+
+	# 5. Themed accent lights (no shadows), spaced around the lap.
+	for k in range(4):
+		var idx := (k * n) / 4 + 3
+		if idx >= n:
+			continue
+		var ol := OmniLight3D.new()
+		ol.position = road_pts[idx] + Vector3(0.0, 8.5, 0.0)
+		ol.light_color = th["light"]
+		ol.light_energy = float(th["light_e"])
+		ol.omni_range = 40.0
+		ol.omni_attenuation = 1.30
+		ol.shadow_enabled = false
+		root.add_child(ol)
+	print("[Rollout] ", track_id, " aprons=", apron_xforms.size(), " facades=", facade_xforms.size(),
+		" scatter=", scatter_xforms.size(), " glow=", glow_xforms.size(), " cc0_props=", prop_count)
+
 
 # ==============================================================================
 # 4. THEME-MATCHED IN-ROAD OBSTACLES (4 distinct readable designs per track!)
@@ -2307,7 +2862,7 @@ static func _build_wooden_barrier(holder: Node3D) -> void:
 
 static func _build_cracked_cliff_rock(holder: Node3D) -> void:
 	var rock_mat := _make_tex_mat("obs_mtn_rock", TEX_MOUNTAIN_CLIFF, Color(0.82, 0.80, 0.78), 0.92, 1.5)
-	var snow_mat := _make_color_mat("mtn_snow_matte", Color(0.95, 0.96, 0.98), 0.90)
+	var snow_mat := _make_real_pbr_mat("mtn_snow_matte", "Snow010A", Color(0.97, 0.99, 1.02), 0.30, 0.0, 0.0, Color.BLACK, 0.0, false)
 	var rock_m := _get_mesh("rock_6x4")
 
 	var main := MeshInstance3D.new()

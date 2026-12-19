@@ -6,10 +6,24 @@ extends RefCounted
 ## x=+-0.82, z=+-0.78 (matching scenes/vehicle/toy_car.tscn).
 ## Every car gets its own silhouette built from primitives, matching the
 ## approved concept sheets in car-concepts/.
+##
+## Strengthened free-route rollout (all 30 cars, player + rivals):
+## primitives are merged by material into ONE indexed ArrayMesh per body
+## (and per wheel), cached and shared across every instance of that car,
+## so a car costs ~8-14 body surfaces + ~4-6 per wheel instead of
+## 35-65 separate mesh instances. Materials are richer PBR (clearcoat
+## paint with subtle roughness variation, carbon/tread normals, emissive
+## lamps); non-car-specific materials are shared statics across all cars.
+
+const PBR := preload("res://scripts/pbr_material_factory.gd")
 
 var _root: Node3D
 var _m: Dictionary = {}
 var _n: int = 0
+
+static var _shared_mats: Dictionary = {}
+static var _body_geo_cache: Dictionary = {} # car id -> {mesh, keys}
+static var _wheel_geo_cache: Dictionary = {} # style -> {mesh, keys}
 
 
 static func make_materials(car_data: Dictionary, paint_override: String = "default") -> Dictionary:
@@ -24,33 +38,49 @@ static func make_materials(car_data: Dictionary, paint_override: String = "defau
 	var wheel_col := Color.from_string(str(car_data.get("wheel", "#FFE040")), Color(1.0, 0.85, 0.2))
 
 	var m: Dictionary = {}
-	m["body"] = _paint(body_col, 0.32)
-	m["accent"] = _paint(accent_col, 0.24)
-	m["wheel"] = _paint(wheel_col, 0.5)
+	# Car-specific paint (body/accent/wheel + shades + glows). Paint uses
+	# the Flash Buggy recipe: low metallic (Compatibility has no env map
+	# to feed a metal flake), clearcoat, rim sheen and a subtle procedural
+	# roughness variation so panels catch light unevenly like real paint.
+	m["body"] = _paint(body_col, 0.12, 0.52)
+	m["accent"] = _paint(accent_col, 0.14, 0.48)
+	m["wheel"] = _alloy(wheel_col)
+	m["body_dark"] = _paint(body_col.darkened(0.28), 0.12, 0.55)
+	m["body_light"] = _paint(body_col.lightened(0.22), 0.12, 0.48)
+	m["accent_dark"] = _paint(accent_col.darkened(0.25), 0.14, 0.50)
+	m["glow_accent"] = _glow(accent_col, 2.8)
+	m["glow_wheel"] = _glow(wheel_col, 2.8)
+	# Everything else is identical for all 30 cars: shared statics, built
+	# once, so rivals/player/icons reuse the same material resources.
+	for key in _get_shared_mats():
+		m[key] = _shared_mats[key]
+	return m
+
+
+static func _get_shared_mats() -> Dictionary:
+	if not _shared_mats.is_empty():
+		return _shared_mats
+	var m: Dictionary = {}
 	m["glass"] = _glass()
-	m["trim"] = _mat(Color(0.09, 0.10, 0.13), 0.42, 0.18)
-	m["black"] = _mat(Color(0.05, 0.05, 0.07), 0.55, 0.05)
-	m["tire"] = _mat(Color(0.075, 0.08, 0.09), 0.8, 0.0)
-	m["chrome"] = _mat(Color(0.90, 0.93, 0.98), 0.08, 0.94)
-	m["white"] = _paint(Color(0.96, 0.96, 0.98), 0.15)
-	m["cream"] = _paint(Color(0.98, 0.94, 0.85), 0.1)
-	m["wood"] = _mat(Color(0.55, 0.36, 0.18), 0.8, 0.0)
-	m["brown"] = _mat(Color(0.36, 0.24, 0.14), 0.85, 0.0)
-	m["head"] = _glow(Color(1.0, 0.95, 0.82), 2.1)
-	m["tail"] = _glow(Color(1.0, 0.08, 0.06), 1.85)
-	m["glow_accent"] = _glow(accent_col, 2.4)
-	m["glow_wheel"] = _glow(wheel_col, 2.4)
-	m["glow_green"] = _glow(Color(0.1, 1.0, 0.45), 2.6)
-	m["glow_cyan"] = _glow(Color(0.2, 0.95, 1.0), 2.6)
-	m["gold"] = _mat(Color(1.0, 0.8, 0.14), 0.16, 0.78)
-	m["glass_light"] = _mat(Color(0.55, 0.78, 0.92), 0.05, 0.35)
-	m["body_dark"] = _paint(body_col.darkened(0.28), 0.3)
-	m["body_light"] = _paint(body_col.lightened(0.22), 0.3)
-	m["accent_dark"] = _paint(accent_col.darkened(0.25), 0.24)
-	m["steel"] = _mat(Color(0.55, 0.60, 0.66), 0.35, 0.8)
-	m["dark_steel"] = _mat(Color(0.22, 0.25, 0.30), 0.45, 0.65)
-	m["mud"] = _mat(Color(0.32, 0.20, 0.10), 0.95, 0.0)
-	m["pink_soft"] = _paint(Color(0.98, 0.55, 0.72), 0.1)
+	m["glass_light"] = _glass_light()
+	m["trim"] = _carbon()
+	m["black"] = _mat(Color(0.055, 0.06, 0.075), 0.5, 0.12)
+	m["tire"] = _tire()
+	m["chrome"] = _chrome()
+	m["white"] = _paint(Color(0.96, 0.96, 0.98), 0.08, 0.52)
+	m["cream"] = _paint(Color(0.98, 0.94, 0.85), 0.06, 0.58)
+	m["wood"] = _rough_varied(Color(0.55, 0.36, 0.18), 0.82, 0.0)
+	m["brown"] = _rough_varied(Color(0.36, 0.24, 0.14), 0.86, 0.0)
+	m["head"] = _glow(Color(1.0, 0.93, 0.78), 3.4)
+	m["tail"] = _glow(Color(1.0, 0.07, 0.05), 3.0)
+	m["glow_green"] = _glow(Color(0.1, 1.0, 0.45), 3.0)
+	m["glow_cyan"] = _glow(Color(0.2, 0.95, 1.0), 3.0)
+	m["gold"] = _metal(Color(1.0, 0.78, 0.16), 0.22, 0.85)
+	m["steel"] = _metal(Color(0.58, 0.63, 0.70), 0.34, 0.78)
+	m["dark_steel"] = _metal(Color(0.23, 0.26, 0.32), 0.40, 0.70)
+	m["mud"] = _mud()
+	m["pink_soft"] = _paint(Color(0.98, 0.55, 0.72), 0.06, 0.60)
+	_shared_mats = m
 	return m
 
 
@@ -62,122 +92,457 @@ static func _mat(c: Color, rough: float, metal: float) -> StandardMaterial3D:
 	return s
 
 
-static func _paint(c: Color, metal: float) -> StandardMaterial3D:
-	var s := _mat(c, 0.11, metal)
+static func _paint(c: Color, metal: float, rough: float = 0.30) -> StandardMaterial3D:
+	var s := _mat(c, rough, metal)
+	# Subtle wear/dirt variation in the clearcoat reflection (same
+	# procedural map the Flash Buggy paint uses; values multiply rough).
+	s.roughness_texture = PBR.get_wet_puddle_roughness()
 	s.clearcoat_enabled = true
 	s.clearcoat = 1.0
-	s.clearcoat_roughness = 0.035
+	s.clearcoat_roughness = 0.06
 	s.rim_enabled = true
-	s.rim = 0.22
-	s.rim_tint = 0.45
+	s.rim = 0.42
+	s.rim_tint = 0.62
+	return s
+
+
+static func _alloy(c: Color) -> StandardMaterial3D:
+	# Painted/machined wheel alloy: more metallic than body paint so rims
+	# read as metal, still clearcoated.
+	var s := _mat(c, 0.30, 0.55)
+	s.clearcoat_enabled = true
+	s.clearcoat = 0.85
+	s.clearcoat_roughness = 0.05
+	s.rim_enabled = true
+	s.rim = 0.35
+	s.rim_tint = 0.55
+	return s
+
+
+static func _metal(c: Color, rough: float, metal: float) -> StandardMaterial3D:
+	var s := _mat(c, rough, metal)
+	s.clearcoat_enabled = true
+	s.clearcoat = 0.45
+	s.clearcoat_roughness = 0.08
+	s.rim_enabled = true
+	s.rim = 0.38
+	s.rim_tint = 0.6
+	return s
+
+
+static func _chrome() -> StandardMaterial3D:
+	# Not a perfect mirror: in Compatibility a 0.08-roughness chrome goes
+	# black without an environment map, so keep it bright machined metal.
+	var s := _metal(Color(0.86, 0.90, 0.96), 0.18, 0.88)
+	s.clearcoat = 0.6
+	return s
+
+
+static func _carbon() -> StandardMaterial3D:
+	var s := _mat(Color(0.085, 0.095, 0.125), 0.40, 0.25)
+	s.normal_enabled = true
+	s.normal_texture = PBR.get_carbon_weave_normal()
+	s.normal_scale = 0.55
+	s.uv1_scale = Vector3(8.0, 8.0, 8.0)
+	s.clearcoat_enabled = true
+	s.clearcoat = 0.55
+	s.clearcoat_roughness = 0.10
+	s.rim_enabled = true
+	s.rim = 0.40
+	s.rim_tint = 0.6
+	return s
+
+
+static func _tire() -> StandardMaterial3D:
+	var s := _mat(Color(0.072, 0.076, 0.088), 0.86, 0.0)
+	s.normal_enabled = true
+	s.normal_texture = PBR.get_tire_tread_normal()
+	s.normal_scale = 0.9
+	s.uv1_scale = Vector3(6.0, 2.0, 1.0)
+	s.rim_enabled = true
+	s.rim = 0.30
+	s.rim_tint = 0.5
+	return s
+
+
+static func _rough_varied(c: Color, rough: float, metal: float) -> StandardMaterial3D:
+	var s := _mat(c, rough, metal)
+	s.roughness_texture = PBR.get_wet_puddle_roughness()
+	s.uv1_scale = Vector3(2.0, 2.0, 2.0)
+	return s
+
+
+static func _mud() -> StandardMaterial3D:
+	var s := _mat(Color(0.32, 0.20, 0.10), 0.96, 0.0)
+	s.normal_enabled = true
+	s.normal_texture = PBR.get_asphalt_normal(1.8)
+	s.normal_scale = 0.7
+	s.uv1_scale = Vector3(3.0, 3.0, 3.0)
 	return s
 
 
 static func _glass() -> StandardMaterial3D:
-	var s := _mat(Color(0.05, 0.10, 0.16), 0.02, 0.82)
+	# Opaque tinted glass (transparency would sort badly inside the
+	# merged body mesh): deep blue, mirror-smooth, faint blue emission
+	# like the Flash Buggy windscreen so canopies read at night.
+	var s := _mat(Color(0.09, 0.20, 0.36), 0.07, 0.62)
 	s.clearcoat_enabled = true
 	s.clearcoat = 1.0
-	s.clearcoat_roughness = 0.01
+	s.clearcoat_roughness = 0.03
 	s.rim_enabled = true
-	s.rim = 0.42
+	s.rim = 0.5
+	s.rim_tint = 0.72
+	s.emission_enabled = true
+	s.emission = Color(0.10, 0.28, 0.50)
+	s.emission_energy_multiplier = 0.35
+	return s
+
+
+static func _glass_light() -> StandardMaterial3D:
+	var s := _mat(Color(0.45, 0.70, 0.90), 0.06, 0.45)
+	s.clearcoat_enabled = true
+	s.clearcoat = 1.0
+	s.clearcoat_roughness = 0.03
+	s.rim_enabled = true
+	s.rim = 0.5
 	s.rim_tint = 0.7
+	s.emission_enabled = true
+	s.emission = Color(0.30, 0.55, 0.85)
+	s.emission_energy_multiplier = 0.4
 	return s
 
 
 static func _glow(c: Color, energy: float) -> StandardMaterial3D:
-	var s := _mat(c, 0.1, 0.1)
+	# Lamp lens: emissive core under a clearcoat shell.
+	var s := _mat(c, 0.12, 0.1)
+	s.clearcoat_enabled = true
+	s.clearcoat = 0.85
+	s.clearcoat_roughness = 0.04
 	s.emission_enabled = true
 	s.emission = c
 	s.emission_energy_multiplier = energy
 	return s
 
 
-## Returns {root: Node3D, wheel_style: String, wheel_scale: float}
-static func build(car_data: Dictionary, mats: Dictionary = {}) -> Dictionary:
-	var b := CarModels.new()
-	b._m = mats if not mats.is_empty() else make_materials(car_data)
-	b._root = Node3D.new()
-	b._root.name = "ProceduralBody"
-	var id := str(car_data.get("id", "turbo_zip"))
-	var wheel_style := "sport"
-	var wheel_scale := 1.0
+## Wheel style/scale per car (single source of truth; geometry is cached
+## separately so this must not depend on building the body).
+static func _wheel_spec(id: String) -> Array:
 	match id:
-		"turbo_zip": b._turbo_zip(); wheel_scale = 1.05
-		"comet_mini": b._comet_mini()
-		"neon_dart": b._neon_dart(); wheel_style = "thin"
-		"pocket_rocket": b._pocket_rocket(); wheel_scale = 0.8
-		"flash_buggy": b._flash_buggy(); wheel_style = "paddle"; wheel_scale = 1.15
-		"volt_racer": b._volt_racer(); wheel_style = "ring"
-		"laser_coupe": b._laser_coupe(); wheel_style = "whitewall"
-		"hyper_streak": b._hyper_streak(); wheel_style = "slick"; wheel_scale = 1.1
-		"mud_hopper": b._mud_hopper(); wheel_style = "offroad"; wheel_scale = 1.1
-		"dune_chomp": b._dune_chomp(); wheel_style = "offroad"; wheel_scale = 1.15
-		"tread_tike": b._tread_tike(); wheel_style = "hidden"
-		"baja_cub": b._baja_cub(); wheel_style = "offroad"
-		"pebble_crawler": b._pebble_crawler(); wheel_style = "offroad"; wheel_scale = 1.35
-		"swamp_bug": b._swamp_bug(); wheel_style = "hidden"
-		"trail_rover": b._trail_rover(); wheel_style = "offroad"; wheel_scale = 1.1
-		"canyon_kid": b._canyon_kid(); wheel_style = "offroad"
-		"bumper_tank": b._bumper_tank(); wheel_style = "hidden"
-		"chonk_crusher": b._chonk_crusher(); wheel_style = "offroad"; wheel_scale = 1.65
-		"brick_rammer": b._brick_rammer(); wheel_style = "offroad"; wheel_scale = 1.1
-		"tin_dozer": b._tin_dozer(); wheel_style = "hidden"
-		"mega_block": b._mega_block(); wheel_scale = 1.1
-		"anvil_kart": b._anvil_kart(); wheel_scale = 0.75
-		"basher_bot": b._basher_bot(); wheel_scale = 1.05
-		"spring_bean": b._spring_bean(); wheel_scale = 0.85
-		"spin_top": b._spin_top(); wheel_style = "hidden"
-		"bounce_beetle": b._bounce_beetle(); wheel_scale = 0.8
-		"flipster": b._flipster()
-		"yoyo_dash": b._yoyo_dash(); wheel_style = "hidden"
-		"popup_van": b._popup_van(); wheel_scale = 0.9
-		"jester_zip": b._jester_zip()
-		_: b._turbo_zip()
-	b._refine(id)
-	return {"root": b._root, "wheel_style": wheel_style, "wheel_scale": wheel_scale}
+		"turbo_zip": return ["sport", 1.05]
+		"neon_dart": return ["thin", 1.0]
+		"pocket_rocket": return ["sport", 0.8]
+		"flash_buggy": return ["paddle", 1.15]
+		"volt_racer": return ["ring", 1.0]
+		"laser_coupe": return ["whitewall", 1.0]
+		"hyper_streak": return ["slick", 1.1]
+		"mud_hopper": return ["offroad", 1.1]
+		"dune_chomp": return ["offroad", 1.15]
+		"tread_tike": return ["hidden", 1.0]
+		"baja_cub": return ["offroad", 1.0]
+		"pebble_crawler": return ["offroad", 1.35]
+		"swamp_bug": return ["hidden", 1.0]
+		"trail_rover": return ["offroad", 1.1]
+		"canyon_kid": return ["offroad", 1.0]
+		"bumper_tank": return ["hidden", 1.0]
+		"chonk_crusher": return ["offroad", 1.65]
+		"brick_rammer": return ["offroad", 1.1]
+		"tin_dozer": return ["hidden", 1.0]
+		"mega_block": return ["sport", 1.1]
+		"anvil_kart": return ["sport", 0.75]
+		"basher_bot": return ["sport", 1.05]
+		"spring_bean": return ["sport", 0.85]
+		"spin_top": return ["hidden", 1.0]
+		"bounce_beetle": return ["sport", 0.8]
+		"yoyo_dash": return ["hidden", 1.0]
+		"popup_van": return ["sport", 0.9]
+		_: return ["sport", 1.0]
+
+
+## Returns {root: Node3D, wheel_style: String, wheel_scale: float}
+## Root holds ONE merged MeshInstance3D (surfaces grouped by material);
+## the geometry is cached per car id and shared by every instance, only
+## the per-instance surface materials (paint etc.) differ.
+static func build(car_data: Dictionary, mats: Dictionary = {}) -> Dictionary:
+	var id := str(car_data.get("id", "turbo_zip"))
+	var use_mats := mats if not mats.is_empty() else make_materials(car_data)
+	if not _body_geo_cache.has(id):
+		var b := CarModels.new()
+		b._m = use_mats
+		b._root = Node3D.new()
+		b._root.name = "ProceduralBody"
+		match id:
+			"turbo_zip": b._turbo_zip()
+			"comet_mini": b._comet_mini()
+			"neon_dart": b._neon_dart()
+			"pocket_rocket": b._pocket_rocket()
+			"flash_buggy": b._flash_buggy()
+			"volt_racer": b._volt_racer()
+			"laser_coupe": b._laser_coupe()
+			"hyper_streak": b._hyper_streak()
+			"mud_hopper": b._mud_hopper()
+			"dune_chomp": b._dune_chomp()
+			"tread_tike": b._tread_tike()
+			"baja_cub": b._baja_cub()
+			"pebble_crawler": b._pebble_crawler()
+			"swamp_bug": b._swamp_bug()
+			"trail_rover": b._trail_rover()
+			"canyon_kid": b._canyon_kid()
+			"bumper_tank": b._bumper_tank()
+			"chonk_crusher": b._chonk_crusher()
+			"brick_rammer": b._brick_rammer()
+			"tin_dozer": b._tin_dozer()
+			"mega_block": b._mega_block()
+			"anvil_kart": b._anvil_kart()
+			"basher_bot": b._basher_bot()
+			"spring_bean": b._spring_bean()
+			"spin_top": b._spin_top()
+			"bounce_beetle": b._bounce_beetle()
+			"flipster": b._flipster()
+			"yoyo_dash": b._yoyo_dash()
+			"popup_van": b._popup_van()
+			"jester_zip": b._jester_zip()
+			_: b._turbo_zip()
+		b._refine(id)
+		_body_geo_cache[id] = _merge_parts(b._root)
+		b._root.free() # primitive parts are baked into the merged mesh
+	var geo: Dictionary = _body_geo_cache[id]
+	var root := Node3D.new()
+	root.name = "ProceduralBody"
+	var mi := MeshInstance3D.new()
+	mi.name = "MergedBody"
+	mi.mesh = geo["mesh"]
+	_apply_geo_materials(mi, geo, use_mats)
+	root.add_child(mi)
+	var spec := _wheel_spec(id)
+	return {"root": root, "wheel_style": str(spec[0]), "wheel_scale": float(spec[1])}
+
+
+static func _apply_geo_materials(mi: MeshInstance3D, geo: Dictionary, mats: Dictionary) -> void:
+	var keys: Array = geo["keys"]
+	for s in range(keys.size()):
+		if mats.has(keys[s]):
+			mi.set_surface_override_material(s, mats[keys[s]])
+
+
+## Merge every MeshInstance3D child of `parts_root` into one indexed
+## ArrayMesh, one surface per material key (stored as "mat_key" meta by
+## _add). Transforms are baked; normals use the inverse-transpose so
+## non-uniformly scaled spheres/capsules keep correct lighting.
+## Returns {mesh, keys, tris, verts, parts}.
+static func _merge_parts(parts_root: Node3D) -> Dictionary:
+	var groups: Dictionary = {} # key -> accumulator dict
+	var order: Array = []
+	var part_count := 0
+	for c in parts_root.get_children():
+		var mi := c as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		part_count += 1
+		var key := str(mi.get_meta("mat_key", "trim"))
+		if not groups.has(key):
+			groups[key] = {
+				"verts": PackedVector3Array(), "normals": PackedVector3Array(),
+				"tangents": PackedFloat32Array(), "uvs": PackedVector2Array(),
+				"indices": PackedInt32Array(),
+			}
+			order.append(key)
+		var g: Dictionary = groups[key]
+		var xf := mi.transform
+		var nbasis := xf.basis.inverse().transposed()
+		for s in range(mi.mesh.get_surface_count()):
+			var arr := mi.mesh.surface_get_arrays(s)
+			var src_v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var src_n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			var src_t: PackedFloat32Array = arr[Mesh.ARRAY_TANGENT]
+			var src_uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+			var src_i: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			var base: int = (g["verts"] as PackedVector3Array).size()
+			var verts: PackedVector3Array = g["verts"]
+			var normals: PackedVector3Array = g["normals"]
+			var tangents: PackedFloat32Array = g["tangents"]
+			var uvs: PackedVector2Array = g["uvs"]
+			var indices: PackedInt32Array = g["indices"]
+			for i in range(src_v.size()):
+				verts.append(xf * src_v[i])
+				normals.append((nbasis * src_n[i]).normalized())
+				if src_t.size() >= (i + 1) * 4:
+					var t := (xf.basis * Vector3(src_t[i * 4], src_t[i * 4 + 1], src_t[i * 4 + 2])).normalized()
+					tangents.append(t.x)
+					tangents.append(t.y)
+					tangents.append(t.z)
+					tangents.append(src_t[i * 4 + 3])
+				else:
+					tangents.append_array(PackedFloat32Array([1.0, 0.0, 0.0, 1.0]))
+				uvs.append(src_uv[i] if i < src_uv.size() else Vector2.ZERO)
+			if src_i != null and not src_i.is_empty():
+				for ix in src_i:
+					indices.append(base + ix)
+			else:
+				for i in range(src_v.size()):
+					indices.append(base + i)
+			g["verts"] = verts
+			g["normals"] = normals
+			g["tangents"] = tangents
+			g["uvs"] = uvs
+			g["indices"] = indices
+	var mesh := ArrayMesh.new()
+	var total_tris := 0
+	var total_verts := 0
+	for key in order:
+		var g: Dictionary = groups[key]
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = g["verts"]
+		arrays[Mesh.ARRAY_NORMAL] = g["normals"]
+		arrays[Mesh.ARRAY_TANGENT] = g["tangents"]
+		arrays[Mesh.ARRAY_TEX_UV] = g["uvs"]
+		arrays[Mesh.ARRAY_INDEX] = g["indices"]
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		total_tris += (g["indices"] as PackedInt32Array).size() / 3
+		total_verts += (g["verts"] as PackedVector3Array).size()
+	return {"mesh": mesh, "keys": order, "tris": total_tris, "verts": total_verts, "parts": part_count}
 
 
 ## Procedural wheel matching each design; axis along X, radius ~0.4.
+## Detailed (tread blocks, sidewall rings, brake disc + caliper, lug
+## nuts, spokes) but merged into one multi-surface mesh cached per
+## style, so detail costs triangles, not draw calls. Wheels are built
+## symmetric in X so the same mesh works on both sides; the accent
+## marker dot + spokes/treads make rotation readable at speed.
 static func build_wheel(style: String, mats: Dictionary) -> Node3D:
-	var b := CarModels.new()
-	b._m = mats
-	b._root = Node3D.new()
-	b._root.name = "WheelMesh"
-	match style:
-		"ring":
-			b.torus("AccentRing", 0.30, 0.40, Vector3.ZERO, "glow_wheel", Vector3(0, 0, 90))
-			b.cyl("TrimHub", 0.10, 0.10, 0.16, Vector3.ZERO, "trim", Vector3(0, 0, 90))
-		"whitewall":
-			b.cyl("TireMain", 0.40, 0.40, 0.26, Vector3.ZERO, "tire", Vector3(0, 0, 90))
-			b.cyl("AccentWall", 0.30, 0.30, 0.28, Vector3.ZERO, "white", Vector3(0, 0, 90))
-			b.cyl("ChromeHub", 0.16, 0.16, 0.30, Vector3.ZERO, "chrome", Vector3(0, 0, 90))
-		"thin":
-			b.torus("TireMain", 0.34, 0.40, Vector3.ZERO, "tire", Vector3(0, 0, 90))
-			for i in 6:
-				var a := float(i) * 30.0
-				b.box("ChromeSpoke", Vector3(0.04, 0.72, 0.04), Vector3.ZERO, "chrome", Vector3(a, 0, 0))
-			b.cyl("AccentHub", 0.08, 0.08, 0.14, Vector3.ZERO, "glow_green", Vector3(0, 0, 90))
-		"paddle", "offroad":
-			b.cyl("TireMain", 0.40, 0.40, 0.34, Vector3.ZERO, "tire", Vector3(0, 0, 90), 18)
-			var treads := 10 if style == "paddle" else 12
-			for i in treads:
-				var a := TAU * float(i) / float(treads)
-				var p := Vector3(0, sin(a) * 0.41, cos(a) * 0.41)
-				b.box("TireTread", Vector3(0.36, 0.09, 0.16), p, "tire", Vector3(rad_to_deg(-a), 0, 0))
-			b.cyl("AccentRim", 0.20, 0.20, 0.36, Vector3.ZERO, "wheel", Vector3(0, 0, 90))
-			b.cyl("ChromeHub", 0.08, 0.08, 0.40, Vector3.ZERO, "chrome", Vector3(0, 0, 90))
-		"slick":
-			b.cyl("TireMain", 0.40, 0.40, 0.38, Vector3.ZERO, "tire", Vector3(0, 0, 90))
-			b.cyl("AccentRim", 0.22, 0.22, 0.40, Vector3.ZERO, "accent", Vector3(0, 0, 90))
-			b.cyl("TrimHub", 0.09, 0.09, 0.42, Vector3.ZERO, "trim", Vector3(0, 0, 90))
-		_:
-			b.cyl("TireMain", 0.40, 0.40, 0.30, Vector3.ZERO, "tire", Vector3(0, 0, 90))
-			b.cyl("TrimRimWell", 0.27, 0.27, 0.31, Vector3.ZERO, "trim", Vector3(0, 0, 90))
-			for i in 5:
-				b.box("AccentSpoke", Vector3(0.34, 0.46, 0.10), Vector3.ZERO, "wheel", Vector3(float(i) * 36.0, 0, 0))
-			b.torus("AccentRimLip", 0.24, 0.29, Vector3.ZERO, "wheel", Vector3(0, 90, 0))
-			b.cyl("ChromeHub", 0.09, 0.09, 0.36, Vector3.ZERO, "chrome", Vector3(0, 0, 90))
-	return b._root
+	if not _wheel_geo_cache.has(style):
+		var b := CarModels.new()
+		b._m = mats
+		b._root = Node3D.new()
+		b._root.name = "WheelMesh"
+		match style:
+			"ring": b._wheel_ring()
+			"whitewall": b._wheel_whitewall()
+			"thin": b._wheel_thin()
+			"paddle": b._wheel_offroad(true)
+			"offroad": b._wheel_offroad(false)
+			"slick": b._wheel_slick()
+			_: b._wheel_sport()
+		_wheel_geo_cache[style] = _merge_parts(b._root)
+		b._root.free()
+	var geo: Dictionary = _wheel_geo_cache[style]
+	var root := Node3D.new()
+	root.name = "WheelMesh"
+	var mi := MeshInstance3D.new()
+	mi.name = "MergedWheel"
+	mi.mesh = geo["mesh"]
+	_apply_geo_materials(mi, geo, mats)
+	root.add_child(mi)
+	return root
+
+
+# Shared wheel sub-assemblies (called on the builder instance).
+
+func _brake_disc(r: float = 0.19) -> void:
+	# Disc in trim + caliper in accent: reads as a drilled disc with a
+	# colour-matched caliper and keeps wheel surface count down.
+	cyl("TrimBrakeDisc", r, r, 0.20, Vector3.ZERO, "trim", Vector3(0, 0, 90))
+	box("AccentCaliper", Vector3(0.24, 0.13, 0.16), Vector3(0, r * 0.72, -r * 0.62), "accent")
+
+
+func _lug_nuts(ring_r: float, x: float, n: int = 5) -> void:
+	for sx in [-x, x]:
+		for i in n:
+			var a := TAU * float(i) / float(n) + 0.31
+			cyl("ChromeLug", 0.028, 0.028, 0.05, Vector3(sx, sin(a) * ring_r, cos(a) * ring_r), "chrome", Vector3(0, 0, 90), 6)
+
+
+func _sidewall_rings(r: float, x: float, mat_key: String = "trim") -> void:
+	for sx in [-x, x]:
+		torus("TrimSidewall", r - 0.035, r, Vector3(sx, 0, 0), mat_key, Vector3(0, 0, 90))
+
+
+func _tread_blocks(count: int, width: float, radius: float, depth: float, height: float = 0.09) -> void:
+	for i in count:
+		var a := TAU * float(i) / float(count)
+		var p := Vector3(0, sin(a) * radius, cos(a) * radius)
+		# Alternate a slight chevron yaw so the tread reads as directional.
+		var yaw := 14.0 if i % 2 == 0 else -14.0
+		box("TireTread", Vector3(width, height, depth), p, "tire", Vector3(rad_to_deg(-a), yaw, 0))
+
+
+func _wheel_sport() -> void:
+	cyl("TireMain", 0.40, 0.40, 0.30, Vector3.ZERO, "tire", Vector3(0, 0, 90), 24)
+	_tread_blocks(18, 0.31, 0.405, 0.11, 0.07)
+	_sidewall_rings(0.345, 0.145)
+	_brake_disc(0.20)
+	cyl("TrimRimWell", 0.27, 0.27, 0.30, Vector3.ZERO, "trim", Vector3(0, 0, 90), 24)
+	for i in 5:
+		# Split-5 spokes: two slim blades per spoke pair.
+		for off in [-11.0, 11.0]:
+			box("AccentSpoke", Vector3(0.35, 0.50, 0.075), Vector3.ZERO, "wheel", Vector3(float(i) * 36.0 + off, 0, 0))
+	torus("AccentRimLip", 0.245, 0.29, Vector3.ZERO, "wheel", Vector3(0, 0, 90))
+	cyl("ChromeHub", 0.095, 0.095, 0.37, Vector3.ZERO, "chrome", Vector3(0, 0, 90))
+	_lug_nuts(0.145, 0.175)
+	sph("AccentMarker", 0.045, Vector3(0.16, 0.30, 0), "accent", Vector3(0.6, 1, 1))
+	sph("AccentMarker", 0.045, Vector3(-0.16, 0.30, 0), "accent", Vector3(0.6, 1, 1))
+
+
+func _wheel_offroad(paddle: bool) -> void:
+	cyl("TireMain", 0.40, 0.40, 0.34, Vector3.ZERO, "tire", Vector3(0, 0, 90), 24)
+	_tread_blocks(12 if paddle else 14, 0.37, 0.415, 0.17 if paddle else 0.15, 0.10)
+	_sidewall_rings(0.33, 0.165, "trim")
+	_brake_disc(0.17)
+	cyl("AccentRim", 0.21, 0.21, 0.35, Vector3.ZERO, "wheel", Vector3(0, 0, 90), 24)
+	cyl("TrimRimRecess", 0.155, 0.155, 0.37, Vector3.ZERO, "trim", Vector3(0, 0, 90), 24)
+	for i in 6:
+		box("AccentSpoke", Vector3(0.38, 0.34, 0.09), Vector3.ZERO, "wheel", Vector3(float(i) * 30.0, 0, 0))
+	cyl("ChromeHub", 0.085, 0.085, 0.42, Vector3.ZERO, "chrome", Vector3(0, 0, 90))
+	_lug_nuts(0.125, 0.195, 6)
+
+
+func _wheel_slick() -> void:
+	cyl("TireMain", 0.40, 0.40, 0.38, Vector3.ZERO, "tire", Vector3(0, 0, 90), 24)
+	# Wear grooves + painted ring stripe (rotation marker).
+	for sx in [-0.10, 0.10]:
+		torus("TrimGroove", 0.392, 0.405, Vector3(sx, 0, 0), "trim", Vector3(0, 0, 90))
+	_sidewall_rings(0.345, 0.185, "accent")
+	_brake_disc(0.20)
+	cyl("TrimRimWell", 0.24, 0.24, 0.38, Vector3.ZERO, "trim", Vector3(0, 0, 90), 24)
+	for i in 5:
+		box("AccentSpoke", Vector3(0.41, 0.46, 0.13), Vector3.ZERO, "accent", Vector3(float(i) * 36.0, 0, 0))
+	torus("AccentRimLip", 0.21, 0.25, Vector3.ZERO, "accent", Vector3(0, 0, 90))
+	cyl("TrimHub", 0.09, 0.09, 0.44, Vector3.ZERO, "trim", Vector3(0, 0, 90))
+	_lug_nuts(0.14, 0.21)
+
+
+func _wheel_whitewall() -> void:
+	cyl("TireMain", 0.40, 0.40, 0.26, Vector3.ZERO, "tire", Vector3(0, 0, 90), 24)
+	_tread_blocks(16, 0.27, 0.405, 0.10, 0.06)
+	cyl("AccentWall", 0.305, 0.305, 0.28, Vector3.ZERO, "white", Vector3(0, 0, 90), 24)
+	_sidewall_rings(0.315, 0.135, "accent")
+	_brake_disc(0.15)
+	cyl("ChromeHub", 0.17, 0.17, 0.31, Vector3.ZERO, "chrome", Vector3(0, 0, 90), 24)
+	sph("ChromeDome", 0.11, Vector3(0.15, 0, 0), "chrome", Vector3(0.55, 1, 1))
+	sph("ChromeDome", 0.11, Vector3(-0.15, 0, 0), "chrome", Vector3(0.55, 1, 1))
+	_lug_nuts(0.20, 0.145, 6)
+
+
+func _wheel_thin() -> void:
+	torus("TireMain", 0.335, 0.40, Vector3.ZERO, "tire", Vector3(0, 0, 90))
+	torus("ChromeRimRing", 0.30, 0.345, Vector3.ZERO, "chrome", Vector3(0, 0, 90))
+	_brake_disc(0.16)
+	for i in 6:
+		var a := float(i) * 30.0
+		box("ChromeSpoke", Vector3(0.045, 0.68, 0.045), Vector3.ZERO, "chrome", Vector3(a, 0, 0))
+	cyl("AccentHub", 0.085, 0.085, 0.16, Vector3.ZERO, "glow_green", Vector3(0, 0, 90))
+	_lug_nuts(0.13, 0.07, 6)
+
+
+func _wheel_ring() -> void:
+	# Volt Racer's floating ring: dark tire torus outside, glowing ring
+	# inside, three spokes to the hub so rotation is visible.
+	torus("TireMain", 0.345, 0.405, Vector3.ZERO, "tire", Vector3(0, 0, 90))
+	torus("AccentRing", 0.285, 0.345, Vector3.ZERO, "glow_wheel", Vector3(0, 0, 90))
+	for i in 3:
+		box("TrimSpoke", Vector3(0.07, 0.62, 0.07), Vector3.ZERO, "trim", Vector3(float(i) * 60.0, 0, 0))
+	cyl("TrimHub", 0.11, 0.11, 0.18, Vector3.ZERO, "trim", Vector3(0, 0, 90))
+	cyl("AccentHubCap", 0.06, 0.06, 0.22, Vector3.ZERO, "glow_cyan", Vector3(0, 0, 90))
 
 
 # ---------- primitive helpers ----------
@@ -190,6 +555,7 @@ func _add(mesh: Mesh, name: String, pos: Vector3, mat_key: String, rot: Vector3,
 	mi.position = pos
 	mi.rotation_degrees = rot
 	mi.scale = scl
+	mi.set_meta("mat_key", mat_key)
 	if _m.has(mat_key):
 		mi.material_override = _m[mat_key]
 	_root.add_child(mi)
@@ -206,12 +572,23 @@ func sph(name: String, r: float, pos: Vector3, mat_key: String, scl: Vector3 = V
 	var m := SphereMesh.new()
 	m.radius = r
 	m.height = r * 2.0
-	m.radial_segments = 32
-	m.rings = 20
+	# Segment count scaled to size: small details don't need a 32x20
+	# sphere (1280 tris); this roughly halves body triangle counts with
+	# no visible change at car scale, even in garage icons.
+	var eff := r * maxf(scl.x, maxf(scl.y, scl.z))
+	if eff < 0.20:
+		m.radial_segments = 14
+		m.rings = 9
+	elif eff < 0.45:
+		m.radial_segments = 18
+		m.rings = 11
+	else:
+		m.radial_segments = 22
+		m.rings = 14
 	return _add(m, name, pos, mat_key, rot, scl)
 
 
-func cyl(name: String, rt: float, rb: float, h: float, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO, sides: int = 24) -> MeshInstance3D:
+func cyl(name: String, rt: float, rb: float, h: float, pos: Vector3, mat_key: String, rot: Vector3 = Vector3.ZERO, sides: int = 18) -> MeshInstance3D:
 	var m := CylinderMesh.new()
 	m.top_radius = rt
 	m.bottom_radius = rb
@@ -235,8 +612,12 @@ func torus(name: String, inner: float, outer: float, pos: Vector3, mat_key: Stri
 	var m := TorusMesh.new()
 	m.inner_radius = inner
 	m.outer_radius = outer
-	m.rings = 28
-	m.ring_segments = 12
+	if outer < 0.30:
+		m.rings = 18
+		m.ring_segments = 7
+	else:
+		m.rings = 22
+		m.ring_segments = 8
 	return _add(m, name, pos, mat_key, rot, Vector3.ONE)
 
 
@@ -244,7 +625,8 @@ func capsule(name: String, r: float, h: float, pos: Vector3, mat_key: String, ro
 	var m := CapsuleMesh.new()
 	m.radius = r
 	m.height = h
-	m.radial_segments = 20
+	m.radial_segments = 16
+	m.rings = 6
 	return _add(m, name, pos, mat_key, rot, scl)
 
 
@@ -265,9 +647,15 @@ func bar(name: String, from: Vector3, to: Vector3, thickness: float, mat_key: St
 
 
 func lights(front_z: float, y: float, spread: float, r: float = 0.11) -> void:
+	# Emissive lens in a dark housing with a chrome bezel ring, front
+	# and rear, so lamps read as fitted units instead of glowing blobs.
 	for sx in [-spread, spread]:
+		sph("TrimLampHousing", r * 1.22, Vector3(sx, y, front_z + 0.035), "trim", Vector3(1, 1, 0.5))
 		sph("Headlight", r, Vector3(sx, y, front_z), "head", Vector3(1, 1, 0.55))
+		torus("ChromeLampBezel", r * 0.92, r * 1.12, Vector3(sx, y, front_z - 0.015), "chrome", Vector3(90, 0, 0))
+		sph("TrimLampHousing", r * 1.05, Vector3(sx, y, -front_z + 0.025), "trim", Vector3(1, 1, 0.5))
 		sph("Taillight", r * 0.85, Vector3(sx, y, -front_z + 0.06), "tail", Vector3(1, 1, 0.55))
+		torus("ChromeLampBezel", r * 0.78, r * 0.97, Vector3(sx, y, -front_z + 0.075), "chrome", Vector3(90, 0, 0))
 
 
 func fenders(y: float, mat_key: String = "body", r: float = 0.5) -> void:
@@ -765,6 +1153,7 @@ func _refine(id: String) -> void:
 				sph("AccentTooth", 0.09, Vector3(-0.32 + float(i) * 0.16, 0.40, -1.27), "accent", Vector3(1, 0.9, 0.5))
 			for sx in [-0.55, 0.55]:
 				sph("ChromeEyeRing", 0.20, Vector3(sx, 0.72, -1.06), "chrome", Vector3(1, 1, 0.35))
+				sph("HeadlightPupil", 0.075, Vector3(sx, 0.72, -1.16), "head", Vector3(1, 1, 0.5))
 				sph("WhiteEyeGlint", 0.055, Vector3(sx - 0.06, 0.80, -1.20), "white", Vector3(1, 1, 0.4))
 				box("AccentSideVent", Vector3(0.05, 0.22, 0.5), Vector3(sx * 1.48, 0.48, 0.55), "accent")
 				sph("FenderHaunch", 0.52, Vector3(sx * 1.45, 0.66, 0.82), "body", Vector3(0.55, 0.85, 1.1))
@@ -809,6 +1198,9 @@ func _refine(id: String) -> void:
 				box("HeadlightBlade", Vector3(0.3, 0.06, 0.5), Vector3(sx * 0.82, 0.66, -1.28), "glow_cyan", Vector3(0, sx * 24.0, 0))
 			sph("GlassCanopy", 0.5, Vector3(0, 0.96, 0.05), "glass", Vector3(0.95, 0.55, 1.9))
 			box("TrimSplitter", Vector3(1.55, 0.07, 0.45), Vector3(0, 0.16, -1.42), "trim")
+			for sx in [-0.42, 0.42]:
+				sph("Headlight", 0.085, Vector3(sx, 0.62, -1.34), "head", Vector3(1, 1, 0.55))
+			box("TaillightStrip", Vector3(0.95, 0.07, 0.07), Vector3(0, 0.50, 1.34), "tail")
 		"laser_coupe":
 			_arch_trim(0.46, "chrome", 0.5)
 			_door_lines(0.72, 0.74)
@@ -825,6 +1217,10 @@ func _refine(id: String) -> void:
 				box("TrimBargeboard", Vector3(0.05, 0.34, 0.7), Vector3(sx * 1.65, 0.38, -0.55), "trim", Vector3(0, sx * 18.0, 0))
 			box("AccentRearWing2", Vector3(1.25, 0.06, 0.34), Vector3(0, 1.34, 1.5), "body", Vector3(-16, 0, 0))
 			cyl("TrimExhaust", 0.09, 0.09, 0.3, Vector3(0, 0.72, 1.55), "dark_steel", Vector3(90, 0, 0))
+			for sx in [-0.52, 0.52]:
+				box("HeadlightBlade", Vector3(0.34, 0.06, 0.10), Vector3(sx, 0.30, -1.98), "head", Vector3(0, sx * 18.0, 0))
+				sph("Taillight", 0.075, Vector3(sx, 0.62, 1.52), "tail", Vector3(1, 1, 0.55))
+			box("TaillightStrip", Vector3(0.85, 0.06, 0.06), Vector3(0, 1.02, 1.62), "tail")
 		"mud_hopper":
 			for sx in [-0.42, 0.42]:
 				sph("WhiteEye", 0.20, Vector3(sx, 1.42, -1.10), "white")
@@ -951,6 +1347,9 @@ func _refine(id: String) -> void:
 			box("TrimGrille", Vector3(0.8, 0.3, 0.08), Vector3(0, 0.58, -1.13), "trim")
 			for i in 4:
 				box("ChromeGrilleBar", Vector3(0.72, 0.045, 0.04), Vector3(0, 0.48 + float(i) * 0.08, -1.18), "chrome")
+			box("TaillightStrip", Vector3(0.90, 0.10, 0.08), Vector3(0, 1.05, 1.12), "tail")
+			for sx in [-0.48, 0.48]:
+				sph("Taillight", 0.09, Vector3(sx, 0.72, 1.12), "tail", Vector3(1, 1, 0.55))
 			_arch_trim(0.46, "trim", 0.48)
 		"spring_bean":
 			# Seat scoop, face, cyan wave stripes, taller chrome springs.

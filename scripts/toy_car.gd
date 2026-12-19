@@ -323,15 +323,19 @@ func apply_player_loadout() -> void:
 	mass = 0.88 + (float(stats["weight"]) - 50.0) * 0.005
 	_armor_resistance = clampf(1.0 - (float(stats["weight"]) - 50.0) * 0.006, 0.62, 1.0)
 
+	# Hero lighting rig for whichever car the player drives (headlight
+	# spots, tail glow, key/rim/fill) — attached by CarVisuals, which
+	# also gives rivals the lean version. This replaces the old
+	# Flash-Buggy-only BuggyLights block.
 	CarVisuals.apply_car_appearance(
 		car_body_mesh,
 		wheel_nodes,
 		cdata,
 		GameState.equipped_paint,
 		GameState.equipped_topper,
-		GameState.equipped_trail
+		GameState.equipped_trail,
+		true
 	)
-
 
 func set_touch_steer(val: float) -> void:
 	touch_steer = clampf(val, -1.0, 1.0)

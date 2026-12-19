@@ -11,12 +11,59 @@ const ARCHETYPE_BODY_SCENES := {
 	"Trickster": "res://assets/models/car_trickster.glb",
 }
 
+## Blender GLB cars (tools/model_cars.py + model_sample.py for Flash):
+## id -> [glb path, uniform scale, y offset, topper height]. The GLBs are
+## lightened (body joined by material, no textures) and carry named
+## WheelFL/FR/RL/RR nodes with axle-centre pivots that spin in game.
+## Flash Buggy keeps its carved-wheel build (joined opt GLB, no pivots).
+const BLENDER_CARS := {
+	"flash_buggy": ["res://assets/models/flash_buggy_real_opt.glb", 0.82, 0.02, 1.72],
+	"turbo_zip": ["res://assets/models/turbo_zip_blender.glb", 0.80, 0.02, 1.92],
+	"comet_mini": ["res://assets/models/comet_mini_blender.glb", 0.82, 0.02, 2.08],
+	"neon_dart": ["res://assets/models/neon_dart_blender.glb", 0.82, 0.02, 2.02],
+	"hyper_streak": ["res://assets/models/hyper_streak_blender.glb", 0.85, 0.02, 1.62],
+	"laser_coupe": ["res://assets/models/laser_coupe_blender.glb", 0.84, 0.02, 1.52],
+}
+
 const WHEEL_SPORT_SCENE := "res://assets/models/toy_car_wheel.glb"
 const WHEEL_OFFROAD_SCENE := "res://assets/models/toy_car_wheel_offroad.glb"
 
 static var _scene_cache: Dictionary = {}
 static var _ao_mesh: PlaneMesh = null
 static var _ao_mat: StandardMaterial3D = null
+static var _flash_mats: Dictionary = {}
+static var _flash_geo_cache: Dictionary = {}
+static var _blender_mats: Dictionary = {}
+
+
+## Rotates the Flash Buggy's carved GLB wheels. The GLB wheelbase does
+## not match the physics wheel nodes, so the carved pivots live on the
+## body and spin from the car's actual world velocity (forward speed /
+## wheel radius), which works identically for player, rivals, garage
+## and menu (stationary = still). Inner class so no extra script file.
+class WheelSpinner:
+	extends Node3D
+	var pivots: Array = [] # [[pivot Node3D, radius float], ...]
+	var _prev_pos := Vector3.ZERO
+	var _has_prev := false
+
+	func _process(delta: float) -> void:
+		if delta <= 0.0 or pivots.is_empty():
+			return
+		var pos := global_position
+		if _has_prev:
+			var step := pos - _prev_pos
+			# Ignore teleports/respawns; clamp to sane arcade speeds.
+			if step.length() < 3.0:
+				# Parent GLB instance is rotated PI about Y, so local
+				# +Z (GLB nose) is the car's forward direction.
+				var fwd := global_transform.basis.z.normalized()
+				var speed := clampf(step.dot(fwd) / delta, -42.0, 42.0)
+				if absf(speed) > 0.02:
+					for p in pivots:
+						(p[0] as Node3D).rotation.x += speed / float(p[1]) * delta
+		_prev_pos = pos
+		_has_prev = true
 
 
 static func _get_packed(path: String) -> PackedScene:
@@ -34,7 +81,8 @@ static func apply_car_appearance(
 	car_data: Dictionary,
 	paint_override: String = "default",
 	topper_id: String = "none",
-	trail_id: String = "none"
+	trail_id: String = "none",
+	hero_lights: bool = false
 ) -> void:
 	if car_body_root == null or car_data.is_empty():
 		return
@@ -47,23 +95,36 @@ static func apply_car_appearance(
 	# Build the approved per-car procedural model (30 distinct silhouettes).
 	# Falls back to the archetype GLB only if the builder returns nothing.
 	if str(car_body_root.get_meta("applied_car", "")) != build_key:
-		var built: Dictionary = CarModels.build(car_data, mats)
+		var glb_applied := false
+		# Free-route real models: Blender GLB cars (Flash Buggy + 5 more).
+		if BLENDER_CARS.has(car_id):
+			var inst_glb := make_blender_car(car_id, paint_override)
+			if inst_glb:
+				for c in car_body_root.get_children():
+					if c.name != "CosmeticTopper" and c.name != "CosmeticTrail" and c.name != "ContactAO" and c.name != "CarLightRig":
+						car_body_root.remove_child(c); c.queue_free()
+				car_body_root.add_child(inst_glb)
+				car_body_root.set_meta("applied_car", build_key)
+				car_body_root.set_meta("wheel_style", "hidden")
+				car_body_root.set_meta("wheel_scale", 1.0)
+				glb_applied = true
+		var built: Dictionary = {} if glb_applied else CarModels.build(car_data, mats)
 		var root_node := built.get("root") as Node3D
 		if root_node != null:
 			for c in car_body_root.get_children():
-				if c.name != "CosmeticTopper" and c.name != "CosmeticTrail" and c.name != "ContactAO":
+				if c.name != "CosmeticTopper" and c.name != "CosmeticTrail" and c.name != "ContactAO" and c.name != "CarLightRig":
 					car_body_root.remove_child(c)
 					c.queue_free()
 			car_body_root.add_child(root_node)
 			car_body_root.set_meta("applied_car", build_key)
 			car_body_root.set_meta("wheel_style", str(built.get("wheel_style", "sport")))
 			car_body_root.set_meta("wheel_scale", float(built.get("wheel_scale", 1.0)))
-		else:
+		elif not glb_applied:
 			var target_body_path: String = str(ARCHETYPE_BODY_SCENES.get(arch, ARCHETYPE_BODY_SCENES["Speedster"]))
 			var packed := _get_packed(target_body_path)
 			if packed:
 				for c in car_body_root.get_children():
-					if c.name != "CosmeticTopper" and c.name != "CosmeticTrail" and c.name != "ContactAO":
+					if c.name != "CosmeticTopper" and c.name != "CosmeticTrail" and c.name != "ContactAO" and c.name != "CarLightRig":
 						c.queue_free()
 				var inst := packed.instantiate() as Node3D
 				if inst:
@@ -93,7 +154,7 @@ static func apply_car_appearance(
 				w.set_meta("wheel_kind", build_key)
 
 	# Legacy GLB fallback only; procedural models already carry their cached materials
-	if car_body_root.get_node_or_null("ProceduralBody") == null:
+	if car_body_root.get_node_or_null("ProceduralBody") == null and car_body_root.get_node_or_null("RealModelBody") == null:
 		var body_hex := str(car_data.get("body", "#F0242E"))
 		if paint_override != "default" and paint_override != "":
 			for p in GameState.cosmetics_catalog.get("paints", []):
@@ -253,21 +314,578 @@ static func apply_car_appearance(
 	# Attach 3D Toy Topper cosmetic
 	var old_topper := car_body_root.get_node_or_null("CosmeticTopper")
 	if old_topper:
+		car_body_root.remove_child(old_topper)
 		old_topper.queue_free()
 	if topper_id != "none" and topper_id != "":
 		var topper := _build_topper(topper_id)
 		topper.name = "CosmeticTopper"
-		topper.position.y = 1.38 if arch == "Off-Roader" else (1.26 if arch == "Brawler" else 1.20)
+		topper.position.y = float(BLENDER_CARS[car_id][3]) if BLENDER_CARS.has(car_id) else (1.38 if arch == "Off-Roader" else (1.26 if arch == "Brawler" else 1.20))
 		car_body_root.add_child(topper)
 
 	# Attach 3D Trail cosmetic
 	var old_trail := car_body_root.get_node_or_null("CosmeticTrail")
 	if old_trail:
+		car_body_root.remove_child(old_trail)
 		old_trail.queue_free()
 	if trail_id != "none" and trail_id != "":
 		var trail := _build_trail(trail_id)
 		trail.name = "CosmeticTrail"
 		car_body_root.add_child(trail)
+
+	# Per-car lighting rig (all 30 cars, player + rivals + showcase).
+	_attach_light_rig(car_body_root, car_data, hero_lights)
+
+
+static func is_blender_car(car_id: String) -> bool:
+	return BLENDER_CARS.has(car_id)
+
+
+## Build a ready-to-show Blender GLB car: scaled/rotated instance with
+## polished materials and a WheelSpinner driving its named wheel pivots
+## (Flash Buggy: carved pivots). Used by apply_car_appearance (player,
+## rivals, menu, garage showcase) and by CarIcon (garage thumbnails),
+## so every surface shows the same model. Null if the GLB is missing.
+static func make_blender_car(car_id: String, paint_override: String = "default") -> Node3D:
+	if not BLENDER_CARS.has(car_id):
+		return null
+	var spec: Array = BLENDER_CARS[car_id]
+	var glb_path := str(spec[0])
+	if car_id == "flash_buggy" and not ResourceLoader.exists(glb_path):
+		glb_path = "res://assets/models/flash_buggy_real.glb"
+	var packed := _get_packed(glb_path)
+	if packed == null:
+		return null
+	var inst := packed.instantiate() as Node3D
+	inst.name = "RealModelBody"
+	inst.scale = Vector3.ONE * float(spec[1])
+	inst.position.y = float(spec[2])
+	inst.rotation.y = PI # GLB nose is +Z; car forward is -Z
+	if car_id == "flash_buggy":
+		_build_flash_buggy(inst) # polish + carve rotating wheels
+	else:
+		_polish_blender_car(inst, _paint_override_color(paint_override))
+		_attach_wheel_spinner(inst)
+	return inst
+
+
+static func _paint_override_color(paint_override: String) -> Color:
+	if paint_override != "default" and paint_override != "":
+		for p in GameState.cosmetics_catalog.get("paints", []):
+			if str(p["id"]) == paint_override and str(p.get("color", "")) != "":
+				return Color.from_string(str(p["color"]), Color.TRANSPARENT)
+	return Color.TRANSPARENT
+
+
+## Spin the GLB's named wheel nodes (axle-centre pivots from Blender).
+## Radius comes from each wheel mesh AABB, so big rear / thin / slick
+## wheels all roll at their true rate.
+static func _attach_wheel_spinner(inst: Node3D) -> void:
+	var spinner := WheelSpinner.new()
+	spinner.name = "WheelSpinner"
+	inst.add_child(spinner)
+	for wheel_name in ["WheelFL", "WheelFR", "WheelRL", "WheelRR"]:
+		var pivot := inst.get_node_or_null(wheel_name) as Node3D
+		if pivot == null:
+			push_warning("[CarVisuals] Blender car missing wheel node " + wheel_name)
+			continue
+		var radius := 0.5
+		var mi := pivot as MeshInstance3D
+		if mi != null and mi.mesh != null:
+			var aabb := mi.get_aabb()
+			radius = maxf(aabb.size.y, aabb.size.z) * 0.5
+		spinner.pivots.append([pivot, radius])
+
+
+## Same material family as the Flash Buggy polish, generic over the
+## shared Blender material names; albedo/emission hues come from the
+## GLB, so each car keeps its concept colours. A paint cosmetic
+## recolours only the main Paint surfaces.
+static func _blender_mat(orig: Material, paint: Color) -> Material:
+	if orig == null:
+		return null
+	var key := orig.resource_name + "|" + (orig as StandardMaterial3D).albedo_color.to_html() if orig is StandardMaterial3D else orig.resource_name
+	if orig.resource_name == "Paint" and paint.a > 0.0:
+		key += "|paint:" + paint.to_html()
+	if _blender_mats.has(key):
+		return _blender_mats[key]
+	var m: StandardMaterial3D
+	if orig is StandardMaterial3D:
+		m = (orig as StandardMaterial3D).duplicate() as StandardMaterial3D
+	else:
+		m = StandardMaterial3D.new()
+	match orig.resource_name:
+		"Paint", "PaintAccent", "White":
+			if orig.resource_name == "Paint" and paint.a > 0.0:
+				m.albedo_color = paint
+			m.metallic = 0.08
+			m.roughness = 0.28
+			m.roughness_texture = PBR.get_wet_puddle_roughness()
+			m.clearcoat_enabled = true
+			m.clearcoat = 1.0
+			m.clearcoat_roughness = 0.06
+			m.rim_enabled = true
+			m.rim = 0.45
+			m.rim_tint = 0.65
+		"PaintDark", "PaintFacet":
+			m.metallic = 0.35
+			m.roughness = 0.34
+			m.clearcoat_enabled = true
+			m.clearcoat = 0.7
+			m.clearcoat_roughness = 0.10
+			m.rim_enabled = true
+			m.rim = 0.5
+			m.rim_tint = 0.6
+		"Chrome":
+			m.albedo_color = Color(0.56, 0.60, 0.67)
+			m.metallic = 0.62
+			m.roughness = 0.24
+			m.rim_enabled = true
+			m.rim = 0.45
+			m.rim_tint = 0.6
+		"Gold":
+			m.metallic = 0.55
+			m.roughness = 0.30
+			m.clearcoat_enabled = true
+			m.clearcoat = 0.6
+			m.rim_enabled = true
+			m.rim = 0.4
+			m.rim_tint = 0.6
+		"Steel":
+			m.albedo_color = Color(0.48, 0.52, 0.60)
+			m.metallic = 0.60
+			m.roughness = 0.46
+		"DarkMetal":
+			m.albedo_color = Color(0.24, 0.27, 0.34)
+			m.metallic = 0.55
+			m.roughness = 0.38
+			m.rim_enabled = true
+			m.rim = 0.45
+			m.rim_tint = 0.6
+		"Headlamp":
+			m.albedo_color = Color(1.0, 0.92, 0.74)
+			m.roughness = 0.08
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.80, 0.46)
+			m.emission_energy_multiplier = 4.2
+		"Tail":
+			m.albedo_color = Color(0.75, 0.03, 0.04)
+			m.roughness = 0.12
+			m.clearcoat_enabled = true
+			m.clearcoat = 0.8
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.06, 0.07)
+			m.emission_energy_multiplier = 3.6
+		"Neon":
+			m.roughness = 0.25
+			m.clearcoat_enabled = true
+			m.clearcoat = 0.8
+			m.emission_enabled = true
+			m.emission = m.albedo_color
+			m.emission_energy_multiplier = 3.2
+		"Seat":
+			m.roughness = 0.88
+			m.metallic = 0.0
+		"Whitewall":
+			m.roughness = 0.52
+			m.metallic = 0.0
+			m.clearcoat_enabled = true
+			m.clearcoat = 0.35
+			m.clearcoat_roughness = 0.15
+		"Rubber":
+			m.albedo_color = Color(0.075, 0.078, 0.09)
+			m.roughness = 0.82
+			m.metallic = 0.0
+			m.normal_enabled = true
+			m.normal_texture = PBR.get_tire_tread_normal()
+			m.normal_scale = 0.85
+			m.uv1_scale = Vector3(6.0, 2.0, 1.0)
+		"Glass":
+			var tint := m.albedo_color
+			m.albedo_color = Color(tint.r, tint.g, tint.b, 0.42)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.metallic = 0.85
+			m.roughness = 0.06
+			m.clearcoat_enabled = true
+			m.clearcoat = 1.0
+			m.clearcoat_roughness = 0.03
+			m.emission_enabled = true
+			m.emission = Color(tint.r, tint.g, tint.b)
+			m.emission_energy_multiplier = 0.38
+	_blender_mats[key] = m
+	return m
+
+
+static func _polish_blender_car(root: Node3D, paint: Color) -> void:
+	for mi in _all_mesh_children(root):
+		if mi.mesh == null:
+			continue
+		for s in range(mi.mesh.get_surface_count()):
+			var orig := mi.mesh.surface_get_material(s)
+			if orig != null:
+				mi.set_surface_override_material(s, _blender_mat(orig, paint))
+
+
+## Cheap shadowless lighting rig carried by every car: headlight spot(s)
+## pooling on the road ahead, red tail glow, warm key + accent-tinted
+## rim omnis so paint/cage/glass read from the chase cam at night, plus
+## a cool fill for the hero car (player / menu / garage, one car only).
+## Rivals get the lean version (1 spot, no fill): 4 lights vs hero 6,
+## all short-range, no shadows, no extra draw calls. Dimmed on bright
+## tracks so daylight is never washed out.
+static func _attach_light_rig(car_body_root: Node3D, car_data: Dictionary, hero: bool) -> void:
+	var old := car_body_root.get_node_or_null("CarLightRig")
+	if old:
+		car_body_root.remove_child(old)
+		old.queue_free()
+	var night := GameState.selected_track_id in ["neon", "volcano"]
+	var rig := 1.0 if night else 0.35 # key/rim/fill strength
+	var lamp := 1.0 if night else 0.45 # head/tail lamp strength
+	var accent_col := Color.from_string(str(car_data.get("accent", "#FFC714")), Color(1.0, 0.78, 0.08))
+	var lights := Node3D.new()
+	lights.name = "CarLightRig"
+	car_body_root.add_child(lights)
+
+	var spot_xs := [-0.49, 0.49] if hero else [0.0]
+	for sx in spot_xs:
+		var spot := SpotLight3D.new()
+		spot.position = Vector3(sx, 0.72, -1.62)
+		spot.rotation.x = -0.12 # pool centre lands ~6 m ahead
+		spot.light_color = Color(1.0, 0.84, 0.58)
+		spot.light_energy = (30.0 if hero else 18.0) * lamp
+		spot.light_specular = 0.65 # wet-asphalt streak
+		spot.spot_range = 30.0 if night else 17.0
+		spot.spot_angle = 33.0 if hero else 39.0
+		spot.spot_attenuation = 0.85
+		spot.shadow_enabled = false
+		lights.add_child(spot)
+
+	var tail := OmniLight3D.new()
+	tail.position = Vector3(0.0, 0.74, 2.05)
+	tail.light_color = Color(1.0, 0.10, 0.10)
+	tail.light_energy = 0.95 * lamp
+	tail.omni_range = 4.0
+	tail.omni_attenuation = 1.3
+	tail.shadow_enabled = false
+	lights.add_child(tail)
+
+	# Key: warm, high rear-left (chase-cam side) — main paint lift.
+	# Rim: accent-tinted, low rear-right — coloured edge on body/wheels.
+	# Fill (hero only): cool, front-above — hood/side readability in 3/4.
+	var omni_specs := [
+		[Vector3(-2.6, 3.4, 2.4), Color(1.0, 0.88, 0.72), 2.2, 9.0],
+		[Vector3(2.8, 1.9, 3.0), accent_col.lightened(0.35), 1.7, 8.0],
+	]
+	if hero:
+		omni_specs.append([Vector3(0.0, 2.6, -3.4), Color(0.75, 0.85, 1.0), 0.9, 8.0])
+	for spec in omni_specs:
+		var omni := OmniLight3D.new()
+		omni.position = spec[0]
+		omni.light_color = spec[1]
+		omni.light_energy = float(spec[2]) * rig
+		omni.omni_range = float(spec[3])
+		omni.omni_attenuation = 1.45
+		omni.shadow_enabled = false
+		lights.add_child(omni)
+
+
+# --- Flash Buggy (Blender GLB) material polish -------------------------------
+# The joined GLB carries 12 named materials; swap each surface to a cached,
+# richer PBR variant (clearcoat paint, tread-normal rubber, emissive lamps,
+# see-through glass so seats/harness/cage read). Textures (Steel) preserved
+# by duplicating the imported material before tweaking.
+static func _flash_mat(orig: Material) -> Material:
+	if orig == null:
+		return null
+	var key := orig.resource_name
+	if _flash_mats.has(key):
+		return _flash_mats[key]
+	var m: StandardMaterial3D
+	if orig is StandardMaterial3D:
+		m = (orig as StandardMaterial3D).duplicate() as StandardMaterial3D
+	else:
+		m = StandardMaterial3D.new()
+	match key:
+		"PaintYellow":
+			m.albedo_color = Color(1.0, 0.66, 0.05)
+			m.metallic = 0.08
+			m.roughness = 0.28
+			m.roughness_texture = PBR.get_wet_puddle_roughness() # subtle wear/dirt variation
+			m.clearcoat_enabled = true
+			m.clearcoat = 1.0
+			m.clearcoat_roughness = 0.06
+			m.rim_enabled = true
+			m.rim = 0.45
+			m.rim_tint = 0.65
+		"PaintBlack":
+			m.albedo_color = Color(0.10, 0.115, 0.16)
+			m.metallic = 0.35
+			m.roughness = 0.32
+			m.clearcoat_enabled = true
+			m.clearcoat = 0.7
+			m.clearcoat_roughness = 0.10
+			m.rim_enabled = true
+			m.rim = 0.5
+			m.rim_tint = 0.6
+		"Red":
+			m.albedo_color = Color(0.88, 0.05, 0.06)
+			m.metallic = 0.12
+			m.roughness = 0.20
+			m.clearcoat_enabled = true
+			m.clearcoat = 1.0
+			m.clearcoat_roughness = 0.05
+		"DarkMetal":
+			m.albedo_color = Color(0.24, 0.27, 0.34)
+			m.metallic = 0.55
+			m.roughness = 0.38
+			m.rim_enabled = true
+			m.rim = 0.45
+			m.rim_tint = 0.6
+		"Chrome":
+			m.albedo_color = Color(0.38, 0.42, 0.50)
+			m.metallic = 0.75
+			m.roughness = 0.28
+		"Gold":
+			m.metallic = 0.55
+			m.roughness = 0.30
+			m.clearcoat_enabled = true
+			m.clearcoat = 0.6
+			m.rim_enabled = true
+			m.rim = 0.4
+			m.rim_tint = 0.6
+		"Steel":
+			m.albedo_color = Color(0.48, 0.52, 0.60)
+			m.metallic = 0.60
+			m.roughness = 0.46
+		"Headlamp":
+			m.albedo_color = Color(1.0, 0.92, 0.74)
+			m.roughness = 0.08
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.80, 0.46)
+			m.emission_energy_multiplier = 4.2
+		"Tail":
+			m.albedo_color = Color(0.75, 0.03, 0.04)
+			m.roughness = 0.12
+			m.clearcoat_enabled = true
+			m.clearcoat = 0.8
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.06, 0.07)
+			m.emission_energy_multiplier = 3.6
+		"Seat":
+			m.albedo_color = Color(0.11, 0.12, 0.19)
+			m.roughness = 0.86
+			m.metallic = 0.0
+		"Gauge":
+			m.emission_enabled = true
+			m.emission = Color(0.20, 0.75, 1.0)
+			m.emission_energy_multiplier = 1.7
+		"Rubber":
+			m.albedo_color = Color(0.075, 0.078, 0.09)
+			m.roughness = 0.82
+			m.metallic = 0.0
+			m.normal_enabled = true
+			m.normal_texture = PBR.get_tire_tread_normal()
+			m.normal_scale = 0.85
+			m.uv1_scale = Vector3(6.0, 2.0, 1.0)
+		"Glass":
+			m.albedo_color = Color(0.17, 0.33, 0.53, 0.38)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.metallic = 0.85
+			m.roughness = 0.06
+			m.clearcoat_enabled = true
+			m.clearcoat = 1.0
+			m.clearcoat_roughness = 0.03
+			m.emission_enabled = true
+			m.emission = Color(0.10, 0.28, 0.50)
+			m.emission_energy_multiplier = 0.38
+	_flash_mats[key] = m
+	return m
+
+
+static func _polish_flash_buggy(root: Node3D) -> void:
+	for mi in _all_mesh_children(root):
+		if mi.mesh == null:
+			continue
+		for s in range(mi.mesh.get_surface_count()):
+			var orig := mi.mesh.surface_get_material(s)
+			if orig != null:
+				mi.set_surface_override_material(s, _flash_mat(orig))
+
+
+# Flash Buggy GLB wheel geometry (GLB local space, nose +Z): the joined
+# mesh merges tires/paddles/spokes/hubs into the Rubber/Chrome/Steel/Red
+# surfaces, so wheels are carved back out by triangle centroid: material
+# in the wheel set, |x| outboard of the suspension coils, and radial
+# distance to an axle centre within the tire radius. Centres/radii come
+# from the un-joined source model (front r=0.50, rear r=0.57).
+const _FLASH_WHEELS := [
+	[Vector3(-1.02, 0.49, 1.38), 0.50], # front left (GLB space)
+	[Vector3(1.02, 0.49, 1.38), 0.50], # front right
+	[Vector3(-1.02, 0.56, -1.32), 0.57], # rear left
+	[Vector3(1.02, 0.56, -1.32), 0.57], # rear right
+]
+const _FLASH_WHEEL_MATS := ["Rubber", "Chrome", "Steel", "Red"]
+
+
+static func _flash_acc() -> Dictionary:
+	return {
+		"verts": PackedVector3Array(), "normals": PackedVector3Array(),
+		"tangents": PackedFloat32Array(), "uvs": PackedVector2Array(),
+		"indices": PackedInt32Array(), "remap": {},
+	}
+
+
+## Append one triangle (3 source vertex indices of one source mesh) to a
+## bucket accumulator, remapping vertices so the result stays indexed.
+static func _flash_push_tri(acc: Dictionary, src_id: int, tri: Array, xf: Transform3D,
+		nbasis: Basis, offset: Vector3, arr: Array) -> void:
+	var src_v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var src_n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var src_t: PackedFloat32Array = arr[Mesh.ARRAY_TANGENT]
+	var src_uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+	var remap: Dictionary = acc["remap"]
+	var verts: PackedVector3Array = acc["verts"]
+	var normals: PackedVector3Array = acc["normals"]
+	var tangents: PackedFloat32Array = acc["tangents"]
+	var uvs: PackedVector2Array = acc["uvs"]
+	var indices: PackedInt32Array = acc["indices"]
+	for vi in tri:
+		var key := (src_id << 20) | int(vi)
+		if not remap.has(key):
+			remap[key] = verts.size()
+			verts.append(xf * src_v[vi] - offset)
+			normals.append((nbasis * src_n[vi]).normalized())
+			if src_t.size() >= (vi + 1) * 4:
+				var t := (xf.basis * Vector3(src_t[vi * 4], src_t[vi * 4 + 1], src_t[vi * 4 + 2])).normalized()
+				tangents.append(t.x)
+				tangents.append(t.y)
+				tangents.append(t.z)
+				tangents.append(src_t[vi * 4 + 3])
+			else:
+				tangents.append_array(PackedFloat32Array([1.0, 0.0, 0.0, 1.0]))
+			uvs.append(src_uv[vi] if vi < src_uv.size() else Vector2.ZERO)
+		indices.append(int(remap[key]))
+	acc["verts"] = verts
+	acc["normals"] = normals
+	acc["tangents"] = tangents
+	acc["uvs"] = uvs
+	acc["indices"] = indices
+	acc["remap"] = remap
+
+
+static func _flash_bucket_mesh(buckets: Dictionary) -> Dictionary:
+	# buckets: mat_name -> accumulator. Returns {mesh, mat_names, tris}.
+	var mesh := ArrayMesh.new()
+	var names: Array = []
+	var tris := 0
+	for mat_name in buckets:
+		var acc: Dictionary = buckets[mat_name]
+		if (acc["indices"] as PackedInt32Array).is_empty():
+			continue
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = acc["verts"]
+		arrays[Mesh.ARRAY_NORMAL] = acc["normals"]
+		arrays[Mesh.ARRAY_TANGENT] = acc["tangents"]
+		arrays[Mesh.ARRAY_TEX_UV] = acc["uvs"]
+		arrays[Mesh.ARRAY_INDEX] = acc["indices"]
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		names.append(mat_name)
+		tris += (acc["indices"] as PackedInt32Array).size() / 3
+	return {"mesh": mesh, "mat_names": names, "tris": tris}
+
+
+## Build the Flash Buggy from its GLB instance: polished materials, body
+## as one merged mesh, and the four wheels carved into pivots that
+## actually rotate (WheelSpinner). Geometry is carved once and cached;
+## later instances reuse it. Falls back to the plain polished GLB if
+## the carve ever finds no wheel triangles (model changed upstream).
+static func _build_flash_buggy(inst: Node3D) -> void:
+	if _flash_geo_cache.is_empty():
+		var body_buckets: Dictionary = {}
+		var wheel_buckets: Array = [{}, {}, {}, {}]
+		var src_id := 0
+		for c in inst.get_children():
+			var mi := c as MeshInstance3D
+			if mi == null or mi.mesh == null:
+				continue
+			src_id += 1
+			var xf := mi.transform
+			var nbasis := xf.basis.inverse().transposed()
+			for s in range(mi.mesh.get_surface_count()):
+				var orig := mi.mesh.surface_get_material(s)
+				var mat_name := orig.resource_name if orig != null else "PaintBlack"
+				_flash_mat(orig) # populate polished-material cache
+				var arr := mi.mesh.surface_get_arrays(s)
+				var src_v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var src_i: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+				var tri_count := src_i.size() / 3 if src_i != null and not src_i.is_empty() else src_v.size() / 3
+				for t in range(tri_count):
+					var tri := [src_i[t * 3], src_i[t * 3 + 1], src_i[t * 3 + 2]] if src_i != null and not src_i.is_empty() else [t * 3, t * 3 + 1, t * 3 + 2]
+					var centroid := (xf * src_v[tri[0]] + xf * src_v[tri[1]] + xf * src_v[tri[2]]) / 3.0
+					var wheel_idx := -1
+					if mat_name in _FLASH_WHEEL_MATS and absf(centroid.x) > 0.86:
+						for wi in range(_FLASH_WHEELS.size()):
+							var centre: Vector3 = _FLASH_WHEELS[wi][0]
+							if signf(centroid.x) != signf(centre.x):
+								continue
+							var radial := Vector2(centroid.y - centre.y, centroid.z - centre.z).length()
+							if radial < float(_FLASH_WHEELS[wi][1]) + 0.045:
+								wheel_idx = wi
+								break
+					if wheel_idx >= 0:
+						var wb: Dictionary = wheel_buckets[wheel_idx]
+						if not wb.has(mat_name):
+							wb[mat_name] = _flash_acc()
+						_flash_push_tri(wb[mat_name], src_id, tri, xf, nbasis, _FLASH_WHEELS[wheel_idx][0], arr)
+					else:
+						if not body_buckets.has(mat_name):
+							body_buckets[mat_name] = _flash_acc()
+						_flash_push_tri(body_buckets[mat_name], src_id, tri, xf, nbasis, Vector3.ZERO, arr)
+		var wheels: Array = []
+		var carved_tris := 0
+		for wi in range(4):
+			var w := _flash_bucket_mesh(wheel_buckets[wi])
+			w["centre"] = _FLASH_WHEELS[wi][0]
+			w["radius"] = _FLASH_WHEELS[wi][1]
+			wheels.append(w)
+			carved_tris += int(w["tris"])
+		var body := _flash_bucket_mesh(body_buckets)
+		if carved_tris == 0 or int(body["tris"]) == 0:
+			push_warning("[CarVisuals] Flash Buggy wheel carve found nothing; using plain GLB")
+			_polish_flash_buggy(inst)
+			return
+		_flash_geo_cache = {"body": body, "wheels": wheels}
+		print("[CarVisuals] Flash Buggy: body ", body["tris"], " tris / ", (body["mat_names"] as Array).size(),
+			" surfaces, wheels carved ", carved_tris, " tris into 4 rotating pivots")
+
+	for c in inst.get_children():
+		inst.remove_child(c)
+		c.queue_free()
+	var body_geo: Dictionary = _flash_geo_cache["body"]
+	var body_mi := MeshInstance3D.new()
+	body_mi.name = "MergedFlashBody"
+	body_mi.mesh = body_geo["mesh"]
+	for s in range((body_geo["mat_names"] as Array).size()):
+		body_mi.set_surface_override_material(s, _flash_mats[body_geo["mat_names"][s]])
+	inst.add_child(body_mi)
+	var spinner := WheelSpinner.new()
+	spinner.name = "WheelSpinner"
+	inst.add_child(spinner)
+	# Names in car space (GLB instance is rotated PI, flipping x/z).
+	var wheel_names := ["WheelFR", "WheelFL", "WheelRR", "WheelRL"]
+	for wi in range(4):
+		var w: Dictionary = (_flash_geo_cache["wheels"] as Array)[wi]
+		var pivot := Node3D.new()
+		pivot.name = wheel_names[wi]
+		pivot.position = w["centre"]
+		var wmi := MeshInstance3D.new()
+		wmi.name = "CarvedWheel"
+		wmi.mesh = w["mesh"]
+		for s in range((w["mat_names"] as Array).size()):
+			wmi.set_surface_override_material(s, _flash_mats[w["mat_names"][s]])
+		pivot.add_child(wmi)
+		spinner.add_child(pivot)
+		spinner.pivots.append([pivot, float(w["radius"])])
 
 
 static func _all_mesh_children(root: Node) -> Array[MeshInstance3D]:
@@ -297,6 +915,8 @@ static func _build_topper(topper_id: String) -> Node3D:
 				var sp := SphereMesh.new()
 				sp.radius = 0.18
 				sp.height = 0.36
+				sp.radial_segments = 18
+				sp.rings = 12
 				eye.mesh = sp
 				eye.material_override = white_m
 				eye.position = Vector3(sx, 0.14, -0.18)
@@ -306,6 +926,8 @@ static func _build_topper(topper_id: String) -> Node3D:
 				var psp := SphereMesh.new()
 				psp.radius = 0.09
 				psp.height = 0.18
+				psp.radial_segments = 18
+				psp.rings = 12
 				pupil.mesh = psp
 				pupil.material_override = black_m
 				pupil.position = Vector3(sx, 0.14, -0.32)
@@ -317,6 +939,7 @@ static func _build_topper(topper_id: String) -> Node3D:
 			cyl.top_radius = 0.035
 			cyl.bottom_radius = 0.05
 			cyl.height = 0.80
+			cyl.radial_segments = 10
 			stem.mesh = cyl
 			stem.position = Vector3(0, 0.38, 0.22)
 			var m1 := StandardMaterial3D.new()
@@ -329,6 +952,8 @@ static func _build_topper(topper_id: String) -> Node3D:
 			var sp := SphereMesh.new()
 			sp.radius = 0.16
 			sp.height = 0.32
+			sp.radial_segments = 18
+			sp.rings = 12
 			ball.mesh = sp
 			ball.position = Vector3(0, 0.80, 0.22)
 			var m2 := StandardMaterial3D.new()
@@ -344,6 +969,8 @@ static func _build_topper(topper_id: String) -> Node3D:
 			var sp := SphereMesh.new()
 			sp.radius = 0.30
 			sp.height = 0.34
+			sp.radial_segments = 18
+			sp.rings = 12
 			dome.mesh = sp
 			dome.position = Vector3(0, 0.10, 0.08)
 			var dm := StandardMaterial3D.new()
@@ -371,6 +998,7 @@ static func _build_topper(topper_id: String) -> Node3D:
 			c.top_radius = 0.34
 			c.bottom_radius = 0.28
 			c.height = 0.30
+			c.radial_segments = 18
 			base.mesh = c
 			base.position = Vector3(0, 0.16, 0.06)
 			base.material_override = gold

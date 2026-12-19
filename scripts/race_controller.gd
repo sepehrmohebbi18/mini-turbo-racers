@@ -271,15 +271,16 @@ func _apply_track_atmosphere() -> void:
 			env.sky = sky
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 			env.ambient_light_color = Color(0.44, 0.50, 0.66)
-			env.ambient_light_energy = 0.38
-			env.tonemap_exposure = 0.96
-			env.glow_intensity = 0.48
-			env.glow_bloom = 0.12
-			env.fog_light_color = Color(0.08, 0.10, 0.15)
-			env.fog_density = 0.00115
+			env.ambient_light_energy = 0.42
+			env.tonemap_exposure = 1.0
+			env.glow_intensity = 0.62
+			env.glow_bloom = 0.16
+			env.glow_hdr_threshold = 0.92
+			env.fog_light_color = Color(0.07, 0.09, 0.16)
+			env.fog_density = 0.0016
 			if sun:
 				sun.light_color = Color(0.72, 0.80, 0.96)
-				sun.light_energy = 0.56
+				sun.light_energy = 0.62
 		"volcano":
 			# Volcanic subterranean cavern with warm magma bounce lighting so upper ceiling & rock walls read clearly
 			var v_sky_mat := ProceduralSkyMaterial.new()
@@ -502,10 +503,10 @@ func _build_track_from_data() -> void:
 					road_mat.normal_scale = 0.65
 				elif _track_id == "neon":
 					# Wet reflective midnight city asphalt matching ref_neon.jpg!
-					road_mat.albedo_color = Color(0.56, 0.60, 0.68)
-					road_mat.roughness = 0.16
+					road_mat.albedo_color = Color(0.50, 0.54, 0.63)
+					road_mat.roughness = 0.13
 					road_mat.roughness_texture = PBR.get_wet_puddle_roughness()
-					road_mat.metallic = 0.24
+					road_mat.metallic = 0.30
 					road_mat.clearcoat_enabled = true
 					road_mat.clearcoat = 0.98
 					road_mat.clearcoat_roughness = 0.03

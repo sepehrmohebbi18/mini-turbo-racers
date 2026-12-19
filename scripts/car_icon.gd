@@ -5,6 +5,7 @@ extends TextureRect
 ## so every car's icon shows its own distinct design exactly as in game.
 
 const CarModels := preload("res://scripts/car_models.gd")
+const CarVisuals := preload("res://scripts/car_visuals.gd")
 
 var _viewport: SubViewport
 
@@ -128,23 +129,32 @@ func _build(car_data: Dictionary) -> void:
 		seg.material_override = sm
 		world.add_child(seg)
 
-	var mats := CarModels.make_materials(car_data)
-	var built: Dictionary = CarModels.build(car_data, mats)
 	var car_root := Node3D.new()
 	car_root.rotation_degrees = Vector3(0, 26, 0)
-	car_root.scale = Vector3.ONE * 1.04
 	world.add_child(car_root)
-	car_root.add_child(built["root"])
 
-	var style := str(built.get("wheel_style", "sport"))
-	if style != "hidden":
-		var ws := float(built.get("wheel_scale", 1.0))
-		for sx in [-0.82, 0.82]:
-			for sz in [-0.78, 0.78]:
-				var w := CarModels.build_wheel(style, mats)
-				w.scale = Vector3.ONE * ws
-				w.position = Vector3(sx, 0.42 + 0.4 * (ws - 1.0), sz)
-				car_root.add_child(w)
+	# Blender GLB cars show their real model (same node the game uses);
+	# the rest keep the procedural model + separate wheel meshes.
+	var car_id := str(car_data.get("id", ""))
+	if CarVisuals.is_blender_car(car_id):
+		car_root.scale = Vector3.ONE * 0.92
+		var glb_car := CarVisuals.make_blender_car(car_id)
+		if glb_car:
+			car_root.add_child(glb_car)
+	else:
+		car_root.scale = Vector3.ONE * 1.04
+		var mats := CarModels.make_materials(car_data)
+		var built: Dictionary = CarModels.build(car_data, mats)
+		car_root.add_child(built["root"])
+		var style := str(built.get("wheel_style", "sport"))
+		if style != "hidden":
+			var ws := float(built.get("wheel_scale", 1.0))
+			for sx in [-0.82, 0.82]:
+				for sz in [-0.78, 0.78]:
+					var w := CarModels.build_wheel(style, mats)
+					w.scale = Vector3.ONE * ws
+					w.position = Vector3(sx, 0.42 + 0.4 * (ws - 1.0), sz)
+					car_root.add_child(w)
 
 	var cam := Camera3D.new()
 	cam.fov = 32.0

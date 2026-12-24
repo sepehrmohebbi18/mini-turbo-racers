@@ -7,8 +7,8 @@
 $GODOT_HEAD_INCLUDE
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  html,body { width:100%; height:100%; overflow:hidden; background:#12082e; font-family:'Segoe UI',system-ui,sans-serif; }
-  #canvas { display:block; width:100%; height:100%; }
+  html,body { width:100%; height:100%; height:100dvh; overflow:hidden; background:#12082e; font-family:'Segoe UI',system-ui,sans-serif; touch-action:none; overscroll-behavior:none; -webkit-user-select:none; user-select:none; }
+  #canvas { display:block; width:100%; height:100%; touch-action:none; }
   #canvas:focus { outline:none; }
   #loading {
     position:fixed; inset:0; z-index:10; display:flex; flex-direction:column;
@@ -99,29 +99,82 @@ $GODOT_HEAD_INCLUDE
   var status = document.getElementById('status');
   var loading = document.getElementById('loading');
   var shown = 0;
+  var lastProgressAt = performance.now();
+  var engineFinished = false;
 
-  function setProgress(current, total) {
-    var p = total > 0 ? Math.min(100, Math.round(current / total * 100)) : shown;
-    if (p < shown) p = shown;
-    shown = p;
+  function renderProgress(p, text) {
     bar.style.width = p + '%';
     pct.textContent = p + '%';
     car.style.left = p + '%';
-    status.textContent = p < 100 ? 'Loading…' : 'Starting engine…';
+    if (text) status.textContent = text;
   }
+
+  function setProgress(current, total) {
+    var p = total > 0 ? Math.min(99, Math.round(current / total * 100)) : shown;
+    if (p > shown) {
+      shown = p;
+      lastProgressAt = performance.now();
+    }
+    var label = shown < 58 ? 'Downloading game assets…' : 'Downloading / Starting engine…';
+    if (current >= total && total > 0) {
+      shown = 96;
+      label = 'Initializing 3D engine…';
+    }
+    renderProgress(shown, label);
+  }
+
+  // On gzip CDNs (like GitHub Pages), compressed fetch progress plateaus near ~61% of raw fileSizes
+  // before WASM/shader init completes; advance smoothly so mobile users see live initialization status.
+  var creepTimer = setInterval(function () {
+    if (engineFinished) {
+      clearInterval(creepTimer);
+      return;
+    }
+    var idleMs = performance.now() - lastProgressAt;
+    if (shown >= 35 && shown < 95 && idleMs > 1200) {
+      shown += 1;
+      lastProgressAt = performance.now() - 750;
+      renderProgress(shown, 'Initializing 3D shaders…');
+    }
+  }, 450);
+
+  var canvas = document.getElementById('canvas');
+  var glTest = null;
+  try {
+    var probe = document.createElement('canvas');
+    glTest = probe.getContext('webgl2');
+  } catch (e) {}
+  if (!glTest) {
+    engineFinished = true;
+    clearInterval(creepTimer);
+    status.textContent = 'WebGL 2 is required to play — please enable hardware acceleration or try another browser.';
+    return;
+  }
+
+  canvas.addEventListener('webglcontextlost', function (ev) {
+    ev.preventDefault();
+    if (!engineFinished) {
+      status.textContent = 'Graphics context paused — please reload.';
+    }
+  });
 
   var engine = new Engine($GODOT_CONFIG);
   engine.startGame({
-    canvas: document.getElementById('canvas'),
+    canvas: canvas,
     onProgress: setProgress
   }).then(function () {
-    setProgress(1, 1);
+    engineFinished = true;
+    clearInterval(creepTimer);
+    shown = 100;
+    renderProgress(100, 'Ready!');
     setTimeout(function () {
       loading.classList.add('done');
-      setTimeout(function () { loading.remove(); }, 700);
-    }, 350);
+      setTimeout(function () { loading.remove(); }, 600);
+    }, 120);
   }).catch(function (err) {
-    status.textContent = 'Something went wrong — please reload the page.';
+    engineFinished = true;
+    clearInterval(creepTimer);
+    status.textContent = 'Failed to start: ' + (err && err.message ? err.message : 'please reload the page.');
     console.error(err);
   });
 })();

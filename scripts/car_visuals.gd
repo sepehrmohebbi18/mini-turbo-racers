@@ -82,7 +82,8 @@ static func apply_car_appearance(
 	paint_override: String = "default",
 	topper_id: String = "none",
 	trail_id: String = "none",
-	hero_lights: bool = false
+	hero_lights: bool = false,
+	skip_light_rig: bool = false
 ) -> void:
 	if car_body_root == null or car_data.is_empty():
 		return
@@ -332,8 +333,14 @@ static func apply_car_appearance(
 		trail.name = "CosmeticTrail"
 		car_body_root.add_child(trail)
 
-	# Per-car lighting rig (all 30 cars, player + rivals + showcase).
-	_attach_light_rig(car_body_root, car_data, hero_lights)
+	# Per-car lighting rig (skipped on MainMenu web boot to avoid 8-light WebGL shader stall).
+	if skip_light_rig:
+		var old_rig := car_body_root.get_node_or_null("CarLightRig")
+		if old_rig:
+			car_body_root.remove_child(old_rig)
+			old_rig.queue_free()
+	else:
+		_attach_light_rig(car_body_root, car_data, hero_lights)
 
 
 static func is_blender_car(car_id: String) -> bool:
@@ -454,6 +461,11 @@ static func _blender_mat(orig: Material, paint: Color) -> Material:
 			m.albedo_color = Color(0.48, 0.52, 0.60)
 			m.metallic = 0.60
 			m.roughness = 0.46
+			m.albedo_texture = null
+			m.metallic_texture = null
+			m.roughness_texture = null
+			m.normal_enabled = false
+			m.normal_texture = null
 		"DarkMetal":
 			m.albedo_color = Color(0.24, 0.27, 0.34)
 			m.metallic = 0.55
@@ -511,7 +523,25 @@ static func _blender_mat(orig: Material, paint: Color) -> Material:
 			m.emission_enabled = true
 			m.emission = Color(tint.r, tint.g, tint.b)
 			m.emission_energy_multiplier = 0.38
-	_blender_mats[key] = m
+	_blender_mats[key] = _optimize_mat_for_web(m)
+	return _blender_mats[key]
+
+
+static func _optimize_mat_for_web(m: StandardMaterial3D) -> StandardMaterial3D:
+	if OS.has_feature("web"):
+		# WebGL2 Compatibility compiles massive multi-second FXC/mobile shaders per Clearcoat+Rim+Normal+Tex variant.
+		# Keep glossy wet-paint sheen via low roughness + metallic_specular while collapsing shader variants.
+		if m.clearcoat_enabled:
+			m.roughness = minf(m.roughness, 0.18)
+			m.metallic_specular = maxf(m.metallic_specular, 0.68)
+		m.clearcoat_enabled = false
+		m.rim_enabled = false
+		m.roughness_texture = null
+		m.metallic_texture = null
+		m.normal_enabled = false
+		m.normal_texture = null
+		if m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+			m.cull_mode = BaseMaterial3D.CULL_BACK
 	return m
 
 
@@ -656,6 +686,11 @@ static func _flash_mat(orig: Material) -> Material:
 			m.albedo_color = Color(0.48, 0.52, 0.60)
 			m.metallic = 0.60
 			m.roughness = 0.46
+			m.albedo_texture = null
+			m.metallic_texture = null
+			m.roughness_texture = null
+			m.normal_enabled = false
+			m.normal_texture = null
 		"Headlamp":
 			m.albedo_color = Color(1.0, 0.92, 0.74)
 			m.roughness = 0.08
@@ -697,8 +732,8 @@ static func _flash_mat(orig: Material) -> Material:
 			m.emission_enabled = true
 			m.emission = Color(0.10, 0.28, 0.50)
 			m.emission_energy_multiplier = 0.38
-	_flash_mats[key] = m
-	return m
+	_flash_mats[key] = _optimize_mat_for_web(m)
+	return _flash_mats[key]
 
 
 static func _polish_flash_buggy(root: Node3D) -> void:

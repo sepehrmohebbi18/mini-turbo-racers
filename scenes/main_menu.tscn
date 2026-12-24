@@ -52,7 +52,7 @@ environment = SubResource("Environment_menu")
 transform = Transform3D(0.848048, -0.358368, 0.390731, 0, 0.737277, 0.67559, -0.529919, -0.573576, 0.625247, 0, 8, 6)
 light_color = Color(1, 0.97, 0.90, 1)
 light_energy = 0.95
-shadow_enabled = true
+shadow_enabled = false
 
 [node name="RimLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(-0.82, 0.24, -0.52, 0, 0.90, 0.43, 0.57, 0.35, -0.74, -5, 5, -6)

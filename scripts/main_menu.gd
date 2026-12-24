@@ -72,6 +72,11 @@ func _ready() -> void:
 	PillowfortGamepad.clear_controls()
 	AudioManager.play_menu_music()
 
+	if OS.has_feature("web") and turntable != null:
+		var pedestal := turntable.get_node_or_null("Pedestal")
+		if pedestal != null:
+			_optimize_node_mats_for_web(pedestal)
+
 	ui_root.theme = UITheme.get_theme()
 	title_label.add_theme_font_override("font", UITheme.get_display_font())
 	title_label.add_theme_font_size_override("font_size", 54)
@@ -120,8 +125,16 @@ func _ready() -> void:
 	_build_settings_modal()
 	_refresh_all()
 
-	call_deferred("_build_scenic_backdrop")
-	call_deferred("_build_showcase_dressing")
+	call_deferred("_stage_after_frames")
+
+
+func _stage_after_frames() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_build_scenic_backdrop()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_build_showcase_dressing()
 
 
 const PATH_MENU_TERRAIN := "res://assets/models/menu_backdrop_terrain.glb"
@@ -154,6 +167,23 @@ func _disable_shadows_recursive(node: Node) -> void:
 		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for child in node.get_children():
 		_disable_shadows_recursive(child)
+
+
+func _optimize_node_mats_for_web(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			for s in range(mi.mesh.get_surface_count()):
+				var mat := mi.get_active_material(s)
+				if mat is StandardMaterial3D:
+					var sm := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+					if sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+						sm.cull_mode = BaseMaterial3D.CULL_BACK
+					sm.clearcoat_enabled = false
+					sm.rim_enabled = false
+					mi.set_surface_override_material(s, sm)
+	for child in node.get_children():
+		_optimize_node_mats_for_web(child)
 
 
 func _build_scenic_backdrop() -> void:
@@ -584,7 +614,7 @@ func _refresh_all() -> void:
 	var cdata := GameState.get_car_data(SHOWCASE_CAR_ID)
 	CarVisuals.apply_car_appearance(
 		car_body, wheels, cdata,
-		"default", "none", "none", true
+		"default", "none", "none", false, true
 	)
 	coin_label.text = "%d" % GameState.coins
 	if _steer_mode_lbl:
@@ -989,17 +1019,8 @@ func _build_showcase_dressing() -> void:
 		_add_mesh(root, cone, _mat(Color(1.0, 0.48, 0.12), 0.5), Vector3(cx, 0.02, 1.55), Vector3(0.72, 0.72, 0.72), Vector3(0, cx * 9.0, 2.5 if cx < -3.0 else -1.5))
 		_add_mesh(root, cone_band, white, Vector3(cx, 0.04, 1.55), Vector3(0.72, 0.72, 0.72), Vector3(0, cx * 9.0, 2.5 if cx < -3.0 else -1.5))
 
-	# Spotlights with visible soft cones (no shadows)
+	# Visible soft spotlight cones (lit cleanly by directional + rim lights without multi-SpotLight shader stall)
 	for sx in [-5.2, 5.2]:
-		var spot := SpotLight3D.new()
-		spot.position = Vector3(sx, 6.4, 2.8)
-		spot.light_color = Color(1.0, 0.92, 0.75) if sx < 0 else Color(0.70, 0.90, 1.0)
-		spot.light_energy = 2.2
-		spot.spot_range = 16.0
-		spot.spot_angle = 24.0
-		spot.shadow_enabled = false
-		root.add_child(spot)
-		spot.look_at(Vector3(0, 0.6, 0), Vector3.UP)
 		var cone_mesh := CylinderMesh.new()
 		cone_mesh.top_radius = 0.18
 		cone_mesh.bottom_radius = 2.5
@@ -1032,33 +1053,39 @@ func _build_showcase_dressing() -> void:
 	halo.height = 9.2
 	_add_mesh(root, halo, _mat(Color(1.0, 0.85, 0.45, 0.22), 1.0, 0.0, true), Vector3(21, 13.5, -59), Vector3(1, 1, 0.2))
 
-	# Falling confetti around the podium
-	var confetti := GPUParticles3D.new()
-	confetti.amount = 140
+	# Falling confetti around the podium (CPUParticles3D avoids WebGL2 GPUParticles3D shader compile stall on mobile)
+	var confetti := CPUParticles3D.new()
+	confetti.amount = 110
 	confetti.lifetime = 4.5
+	confetti.preprocess = 1.2
 	confetti.position = Vector3(0, 6.5, -1.0)
-	var pm := ParticleProcessMaterial.new()
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(6.5, 0.4, 3.5)
-	pm.direction = Vector3(0, -1, 0)
-	pm.spread = 14.0
-	pm.initial_velocity_min = 0.7
-	pm.initial_velocity_max = 1.5
-	pm.gravity = Vector3(0, -0.55, 0)
-	pm.angular_velocity_min = -220.0
-	pm.angular_velocity_max = 220.0
-	pm.scale_min = 0.7
-	pm.scale_max = 1.3
-	pm.color_ramp = _confetti_ramp()
-	confetti.process_material = pm
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.14, 0.09)
+	confetti.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	confetti.emission_box_extents = Vector3(6.5, 0.4, 3.5)
+	confetti.direction = Vector3(0, -1, 0)
+	confetti.spread = 14.0
+	confetti.initial_velocity_min = 0.7
+	confetti.initial_velocity_max = 1.5
+	confetti.gravity = Vector3(0, -0.55, 0)
+	confetti.angular_velocity_min = -220.0
+	confetti.angular_velocity_max = 220.0
+	confetti.scale_amount_min = 0.7
+	confetti.scale_amount_max = 1.3
+	confetti.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cg := Gradient.new()
+	cg.offsets = PackedFloat32Array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+	cg.colors = PackedColorArray([
+		Color(1, 0.30, 0.42), Color(1, 0.80, 0.20), Color(0.30, 0.90, 0.50),
+		Color(0.30, 0.70, 1.0), Color(0.85, 0.45, 1.0), Color(1, 0.55, 0.25)])
+	confetti.color_initial_ramp = cg
+	var box_c := BoxMesh.new()
+	box_c.size = Vector3(0.16, 0.03, 0.10)
 	var qm := StandardMaterial3D.new()
 	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	qm.vertex_color_use_as_albedo = true
-	qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	quad.material = qm
-	confetti.draw_pass_1 = quad
+	qm.albedo_color = Color.WHITE
+	box_c.material = qm
+	confetti.mesh = box_c
+	confetti.emitting = true
 	root.add_child(confetti)
 
 

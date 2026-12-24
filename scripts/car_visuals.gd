@@ -333,8 +333,8 @@ static func apply_car_appearance(
 		trail.name = "CosmeticTrail"
 		car_body_root.add_child(trail)
 
-	# Per-car lighting rig (skipped on MainMenu web boot to avoid 8-light WebGL shader stall).
-	if skip_light_rig:
+	# Per-car lighting rig (skipped on WebGL2 mobile to avoid multi-light shader stalls).
+	if skip_light_rig or OS.has_feature("web"):
 		var old_rig := car_body_root.get_node_or_null("CarLightRig")
 		if old_rig:
 			car_body_root.remove_child(old_rig)
@@ -1042,20 +1042,19 @@ static func _build_topper(topper_id: String) -> Node3D:
 	return holder
 
 
-static func _build_trail(trail_id: String) -> GPUParticles3D:
-	var p := GPUParticles3D.new()
+static func _build_trail(trail_id: String) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
 	p.position = Vector3(0.0, 0.30, 1.38)
-	p.amount = 22
+	p.amount = 18
 	p.lifetime = 0.45
-	var pm := ParticleProcessMaterial.new()
-	pm.direction = Vector3(0, 0.1, 1)
-	pm.spread = 18.0
-	pm.initial_velocity_min = 3.0
-	pm.initial_velocity_max = 6.0
-	pm.gravity = Vector3(0, 0.4, 0)
-	pm.scale_min = 0.18
-	pm.scale_max = 0.36
-	p.process_material = pm
+	p.direction = Vector3(0, 0.1, 1)
+	p.spread = 18.0
+	p.initial_velocity_min = 3.0
+	p.initial_velocity_max = 6.0
+	p.gravity = Vector3(0, 0.4, 0)
+	p.scale_amount_min = 0.18
+	p.scale_amount_max = 0.36
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1079,5 +1078,5 @@ static func _build_trail(trail_id: String) -> GPUParticles3D:
 	sp.radial_segments = 8
 	sp.rings = 6
 	sp.material = mat
-	p.draw_pass_1 = sp
+	p.mesh = sp
 	return p

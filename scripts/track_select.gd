@@ -101,7 +101,13 @@ func _change_scene_once(scene_path: String) -> void:
 	if _transitioning or not is_inside_tree():
 		return
 	_transitioning = true
-	get_tree().change_scene_to_file(scene_path)
+	if scene_path.contains("track_race") or scene_path.contains("sumo_arena") or scene_path.contains("boss_battle"):
+		start_btn.text = "LOADING..."
+		start_btn.disabled = true
+		loadout_label.text = "LOADING TRACK ASSETS & CARS — PLEASE WAIT..."
+		await get_tree().process_frame
+	if is_inside_tree():
+		get_tree().change_scene_to_file(scene_path)
 
 
 func _set_mode(m: String) -> void:

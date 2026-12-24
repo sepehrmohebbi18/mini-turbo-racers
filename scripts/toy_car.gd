@@ -56,6 +56,8 @@ signal ability_used(ability_name: String)
 @onready var boost_particles: GPUParticles3D = $BodyPivot/BoostFlames
 
 var spark_material: StandardMaterial3D = null
+var _drift_sparks_cpu: CPUParticles3D = null
+var _spark_cpu_mat: StandardMaterial3D = null
 var _shield_mesh: MeshInstance3D = null
 var _drift_smoke: CPUParticles3D = null
 var _smoke_mat: StandardMaterial3D = null
@@ -214,7 +216,43 @@ func _ready() -> void:
 		r.target_position = Vector3(0.0, -(rest_length + wheel_radius + 0.15), 0.0)
 		r.enabled = true
 
-	if spark_particles and spark_particles.draw_pass_1:
+	if OS.has_feature("web"):
+		# Replace scene GPUParticles3D with CPUParticles3D on WebGL2 to eliminate transform-feedback shader stalls
+		if spark_particles:
+			spark_particles.queue_free()
+			spark_particles = null
+		if boost_particles:
+			boost_particles.queue_free()
+			boost_particles = null
+		_drift_sparks_cpu = CPUParticles3D.new()
+		_drift_sparks_cpu.name = "DriftSparksCPU"
+		_drift_sparks_cpu.position = Vector3(0.0, 0.18, 1.15)
+		_drift_sparks_cpu.amount = 16
+		_drift_sparks_cpu.lifetime = 0.32
+		_drift_sparks_cpu.emitting = false
+		_drift_sparks_cpu.direction = Vector3(0, 0.45, 1)
+		_drift_sparks_cpu.spread = 38.0
+		_drift_sparks_cpu.initial_velocity_min = 4.0
+		_drift_sparks_cpu.initial_velocity_max = 9.0
+		_drift_sparks_cpu.gravity = Vector3(0, -12, 0)
+		_drift_sparks_cpu.scale_amount_min = 0.14
+		_drift_sparks_cpu.scale_amount_max = 0.28
+		_drift_sparks_cpu.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_spark_cpu_mat = StandardMaterial3D.new()
+		_spark_cpu_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_spark_cpu_mat.albedo_color = Color(0.3, 0.9, 1.0)
+		_spark_cpu_mat.emission_enabled = true
+		_spark_cpu_mat.emission = Color(0.3, 0.9, 1.0)
+		_spark_cpu_mat.emission_energy_multiplier = 2.5
+		var spk_mesh := SphereMesh.new()
+		spk_mesh.radius = 0.11
+		spk_mesh.height = 0.22
+		spk_mesh.radial_segments = 6
+		spk_mesh.rings = 4
+		spk_mesh.material = _spark_cpu_mat
+		_drift_sparks_cpu.mesh = spk_mesh
+		body_pivot.add_child(_drift_sparks_cpu)
+	elif spark_particles and spark_particles.draw_pass_1:
 		spark_material = StandardMaterial3D.new()
 		spark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		spark_material.albedo_color = Color(0.3, 0.9, 1.0)
@@ -587,7 +625,7 @@ func _physics_process(delta: float) -> void:
 		steer_rate = steer_counter_rate
 	_smoothed_steer = move_toward(_smoothed_steer, raw_steer, steer_rate * delta)
 	var abs_s := absf(_smoothed_steer)
-	var steer_input := signf(_smoothed_steer) * lerpf(abs_s, pow(abs_s, steer_curve_power), 0.72)
+	var steer_input := signf(_smoothed_steer) * lerpf(abs_s, pow(abs_s, steer_curve_power), 0.45)
 
 	var brake_input := Input.is_action_pressed("brake") or touch_brake
 	var drift_input := Input.is_action_pressed("drift") or touch_drift
@@ -736,8 +774,9 @@ func _physics_process(delta: float) -> void:
 		if controls_enabled:
 			if throttle_input > 0.0:
 				var boost_accel := 1.48 if (boost_timer > 0.0 or is_hyper) else 1.0
+				var launch_mult := 1.30 if forward_speed < 11.0 else 1.0
 				if forward_speed < active_max_speed:
-					apply_central_force(road_fwd * accel_force * throttle_input * boost_accel * slow_mult)
+					apply_central_force(road_fwd * accel_force * throttle_input * boost_accel * launch_mult * slow_mult)
 			elif throttle_input < 0.0:
 				if forward_speed > 1.5:
 					apply_central_force(-road_fwd * brake_force)
@@ -747,7 +786,7 @@ func _physics_process(delta: float) -> void:
 			linear_velocity.x = lerpf(linear_velocity.x, 0.0, delta * 6.0)
 			linear_velocity.z = lerpf(linear_velocity.z, 0.0, delta * 6.0)
 
-		var low_speed_factor := clampf(absf(forward_speed) / 4.5, 0.38, 1.0)
+		var low_speed_factor := clampf(absf(forward_speed) / 3.8, 0.58, 1.0)
 		var high_speed_taper := lerpf(1.0, high_speed_steer_taper, clampf((absf(forward_speed) - 14.0) / 24.0, 0.0, 1.0))
 		var speed_factor := low_speed_factor * high_speed_taper
 		var rev_sign := -1.0 if forward_speed < -0.5 else 1.0
@@ -845,7 +884,7 @@ func _resolve_vehicle_collisions(delta: float) -> void:
 		if not (node is Node3D) or not is_instance_valid(node):
 			continue
 		var ai := node as Node3D
-		if bool(ai.get("is_eliminated")):
+		if ai.get("is_eliminated") == true:
 			continue
 		var diff := ai.global_position - p_pos
 		if absf(diff.y) > 1.35:
@@ -868,51 +907,53 @@ func _resolve_vehicle_collisions(delta: float) -> void:
 		if dist >= r_sum:
 			continue
 
-		# 1. Separate overlap cleanly via physics so bots pushed into obstacles pin against them!
+		# 1. Separate overlap cleanly via physics so bots pushed into obstacles pin against them
+		# without pulling a faster rear player backward!
 		var pen := r_sum - dist
+		var vel_ai := Vector3.ZERO
+		if ai.get("current_velocity_xz") is Vector3:
+			vel_ai = ai.get("current_velocity_xz")
+		var v_rel_n := (vel_p - vel_ai).dot(n)
 		var blocked_push := false
 		if ai.has_method("push_by_physics"):
-			var col_res: Variant = ai.push_by_physics(n * minf(pen * 0.85, 0.50))
+			var push_amt := minf(pen * (1.05 if v_rel_n > 0.40 else 0.75), 0.85)
+			var col_res: Variant = ai.push_by_physics(n * push_amt)
 			blocked_push = (col_res != null)
-		if blocked_push or pen > 0.22:
-			var back := minf(pen * (0.55 if blocked_push else 0.25), 0.35)
+		if blocked_push or (v_rel_n <= 0.40 and pen > 0.28):
+			var back := minf(pen * (0.55 if blocked_push else 0.30), 0.36)
 			global_position -= n * back
 
 		var aid := ai.get_instance_id()
 		if _car_bump_cds.has(aid):
 			continue
 
-		var vel_ai := Vector3.ZERO
-		if ai.get("current_velocity_xz") is Vector3:
-			vel_ai = ai.get("current_velocity_xz")
-		var v_rel_n := (vel_p - vel_ai).dot(n)
 		var m_ai := float(ai.call("get_weight")) if ai.has_method("get_weight") else 1.0
-		var push_ratio := clampf(m_p / (m_p + m_ai), 0.34, 0.72)
+		var push_ratio := clampf(m_p / (m_p + m_ai), 0.34, 0.74)
 		var lat_offset := ai_right.dot(-n)
 		var side_vec := n.cross(Vector3.UP).normalized()
 		var side_sign := 1.0 if lat_offset >= 0.0 else -1.0
 
-		if v_rel_n > 0.45:
+		if v_rel_n > 0.40:
 			_car_bump_cds[aid] = 0.16
-			var rear_hit := p_fwd.dot(n) > 0.50 and ai_fwd.dot(n) > 0.25
+			var rear_hit := p_fwd.dot(n) > 0.38
 			if rear_hit:
 				# Rear-end collision: transfer forward momentum to front car & keep player moving smoothly!
-				var fwd_push := clampf(v_rel_n * (1.25 + 0.65 * push_ratio) + 6.5, 9.0, 24.5)
-				var lat_kick := side_vec * (-side_sign * clampf(absf(lat_offset) * 8.0 + 2.5, 2.0, 6.5))
-				var spin_d := 0.65 if (absf(lat_offset) > 0.38 and v_rel_n > 4.5) else 0.0
+				var fwd_push := clampf(v_rel_n * (1.35 + 0.65 * push_ratio) + 7.5, 10.0, 26.0)
+				var lat_kick := side_vec * (-side_sign * clampf(absf(lat_offset) * 8.5 + 2.8, 2.2, 7.0))
+				var spin_d := 0.65 if (absf(lat_offset) > 0.36 and v_rel_n > 4.2) else 0.0
 				if ai.has_method("apply_car_impulse"):
-					ai.apply_car_impulse(n * fwd_push + lat_kick, spin_d, 0.35, Vector3(0.84, 1.18, 1.16))
+					ai.apply_car_impulse(n * fwd_push + lat_kick, spin_d, 0.30, Vector3(0.84, 1.18, 1.16))
 				var p_fwd_spd := vel_p.dot(p_fwd)
-				var keep_spd := maxf(p_fwd_spd * (0.86 - 0.10 * (1.0 - push_ratio)), minf(p_fwd_spd, 13.0))
-				linear_velocity.x = lerpf(linear_velocity.x, p_fwd.x * keep_spd, 0.85)
-				linear_velocity.z = lerpf(linear_velocity.z, p_fwd.z * keep_spd, 0.85)
+				var keep_spd := maxf(p_fwd_spd * (0.90 - 0.08 * (1.0 - push_ratio)), minf(p_fwd_spd, 14.0))
+				linear_velocity.x = lerpf(linear_velocity.x, p_fwd.x * keep_spd, 0.88)
+				linear_velocity.z = lerpf(linear_velocity.z, p_fwd.z * keep_spd, 0.88)
 			else:
 				# Side shove / T-bone: shove opponent strongly aside + spinout on hard angled hit!
-				var shove_mag := clampf(v_rel_n * (1.35 + 0.60 * push_ratio) + 6.5, 9.5, 24.0)
+				var shove_mag := clampf(v_rel_n * (1.40 + 0.60 * push_ratio) + 7.0, 10.0, 25.0)
 				var spin_d := clampf(v_rel_n * 0.11 * push_ratio + 0.35, 0.55, 1.15) if (v_rel_n > 2.2 and absf(lat_offset) > 0.20) else 0.0
 				if ai.has_method("apply_car_impulse"):
-					ai.apply_car_impulse(n * shove_mag + ai_fwd * 2.0, spin_d, 0.45, Vector3(1.24, 0.80, 1.06))
-				var recoil_mag := clampf(v_rel_n * (1.0 - push_ratio) * 0.65, 1.0, 5.8) * _armor_resistance
+					ai.apply_car_impulse(n * shove_mag + ai_fwd * 2.0, spin_d, 0.42, Vector3(1.24, 0.80, 1.06))
+				var recoil_mag := clampf(v_rel_n * (1.0 - push_ratio) * 0.55, 0.8, 5.2) * _armor_resistance
 				apply_central_impulse(-n * recoil_mag)
 			trigger_squash(Vector3(1.14, 0.88, 0.92))
 			AudioManager.play_sfx("collision_thud", randf_range(0.90, 1.10), -3.0)
@@ -1063,26 +1104,30 @@ func _update_visuals(delta: float, steer_input: float) -> void:
 	var drifting_now := is_drifting and is_grounded
 	var charge_ratio := clampf(drift_charge / maxf(0.1, drift_tier2_time), 0.0, 1.0)
 
+	var active_spark_mat: StandardMaterial3D = spark_material if spark_material != null else _spark_cpu_mat
 	if spark_particles:
 		spark_particles.emitting = drifting_now or is_hyper
 		spark_particles.speed_scale = lerpf(1.0, 1.75, charge_ratio) if drifting_now else 1.4
-		if spark_material:
-			if is_hyper:
-				spark_material.albedo_color = Color(1.0, 0.92, 0.18)
-				spark_material.emission = Color(0.25, 0.96, 1.0)
-				spark_material.emission_energy_multiplier = 2.8
-			elif drift_tier >= 2:
-				spark_material.albedo_color = Color(1.0, 0.55, 0.08)
-				spark_material.emission = Color(1.0, 0.48, 0.05)
-				spark_material.emission_energy_multiplier = 3.0
-			elif drift_tier >= 1:
-				spark_material.albedo_color = Color(0.20, 0.88, 1.0)
-				spark_material.emission = Color(0.18, 0.85, 1.0)
-				spark_material.emission_energy_multiplier = 2.4
-			else:
-				spark_material.albedo_color = Color(1.0, 0.95, 0.65)
-				spark_material.emission = Color(1.0, 0.90, 0.50)
-				spark_material.emission_energy_multiplier = 1.7
+	if _drift_sparks_cpu:
+		_drift_sparks_cpu.emitting = drifting_now or is_hyper
+		_drift_sparks_cpu.speed_scale = lerpf(1.0, 1.75, charge_ratio) if drifting_now else 1.4
+	if active_spark_mat:
+		if is_hyper:
+			active_spark_mat.albedo_color = Color(1.0, 0.92, 0.18)
+			active_spark_mat.emission = Color(0.25, 0.96, 1.0)
+			active_spark_mat.emission_energy_multiplier = 2.8
+		elif drift_tier >= 2:
+			active_spark_mat.albedo_color = Color(1.0, 0.55, 0.08)
+			active_spark_mat.emission = Color(1.0, 0.48, 0.05)
+			active_spark_mat.emission_energy_multiplier = 3.0
+		elif drift_tier >= 1:
+			active_spark_mat.albedo_color = Color(0.20, 0.88, 1.0)
+			active_spark_mat.emission = Color(0.18, 0.85, 1.0)
+			active_spark_mat.emission_energy_multiplier = 2.4
+		else:
+			active_spark_mat.albedo_color = Color(1.0, 0.95, 0.65)
+			active_spark_mat.emission = Color(1.0, 0.90, 0.50)
+			active_spark_mat.emission_energy_multiplier = 1.7
 
 	if _drift_smoke:
 		_drift_smoke.emitting = drifting_now

@@ -180,7 +180,7 @@ func _refresh_car_preview() -> void:
 
 	CarVisuals.apply_car_appearance(
 		preview_body, preview_wheels, cdata,
-		GameState.equipped_paint, GameState.equipped_topper, GameState.equipped_trail, true
+		GameState.equipped_paint, GameState.equipped_topper, GameState.equipped_trail, true, OS.has_feature("web")
 	)
 
 	car_name_lbl.text = str(cdata.get("name", "Turbo Zip")).to_upper()

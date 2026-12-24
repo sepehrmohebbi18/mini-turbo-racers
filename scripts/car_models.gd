@@ -54,7 +54,24 @@ static func make_materials(car_data: Dictionary, paint_override: String = "defau
 	# once, so rivals/player/icons reuse the same material resources.
 	for key in _get_shared_mats():
 		m[key] = _shared_mats[key]
+	if OS.has_feature("web"):
+		for key in m:
+			var mat_item := m[key] as StandardMaterial3D
+			if mat_item != null:
+				_web_opt_mat(mat_item)
 	return m
+
+
+static func _web_opt_mat(s: StandardMaterial3D) -> StandardMaterial3D:
+	if s.clearcoat_enabled:
+		s.roughness = minf(s.roughness, 0.22)
+		s.metallic_specular = maxf(s.metallic_specular, 0.65)
+	s.clearcoat_enabled = false
+	s.rim_enabled = false
+	s.roughness_texture = null
+	s.normal_enabled = false
+	s.normal_texture = null
+	return s
 
 
 static func _get_shared_mats() -> Dictionary:
@@ -80,6 +97,11 @@ static func _get_shared_mats() -> Dictionary:
 	m["dark_steel"] = _metal(Color(0.23, 0.26, 0.32), 0.40, 0.70)
 	m["mud"] = _mud()
 	m["pink_soft"] = _paint(Color(0.98, 0.55, 0.72), 0.06, 0.60)
+	if OS.has_feature("web"):
+		for key in m:
+			var mat_item := m[key] as StandardMaterial3D
+			if mat_item != null:
+				_web_opt_mat(mat_item)
 	_shared_mats = m
 	return m
 

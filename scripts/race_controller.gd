@@ -355,6 +355,15 @@ func _apply_track_atmosphere() -> void:
 				sun.light_color = Color(1.0, 0.96, 0.88)
 				sun.light_energy = 0.88
 
+	if OS.has_feature("web"):
+		env.glow_enabled = false
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_BG
+		if sun:
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+			sun.shadow_blur = 0.0
+			sun.directional_shadow_max_distance = 48.0
+
 	world_env.environment = env
 
 
@@ -552,12 +561,18 @@ func _build_track_from_data() -> void:
 					road_mat.normal_enabled = true
 					road_mat.normal_texture = PBR.get_asphalt_normal(2.2)
 					road_mat.normal_scale = 0.65
-				if rtex != null and _track_id != "kitchen":
+				if rtex != null and _track_id != "kitchen" and not OS.has_feature("web"):
 					var ao_tex: Texture2D = PBR.get_ao_from_texture(rtex, "road_" + _track_id, 0.45)
 					if ao_tex != null:
 						road_mat.ao_enabled = true
 						road_mat.ao_texture = ao_tex
 						road_mat.ao_light_affect = 0.48
+				if OS.has_feature("web"):
+					road_mat.clearcoat_enabled = false
+					road_mat.normal_enabled = false
+					road_mat.normal_texture = null
+					road_mat.roughness_texture = null
+					road_mat.metallic = 0.08 if _track_id == "neon" else 0.0
 				road_mesh.set_surface_override_material(0, road_mat)
 
 	var env_inst: Node = null
@@ -642,7 +657,7 @@ func _build_track_from_data() -> void:
 	# Position Player Car at spawn
 	var sp: Dictionary = _waypoints_data.get("spawn", {})
 	if not sp.is_empty():
-		var xf := _wp_to_xform(sp, 1.05, 0.0)
+		var xf := _wp_to_xform(sp, 0.58, 0.0)
 		car.global_transform = xf
 		_respawn_pos = xf.origin
 		_respawn_basis = xf.basis
@@ -796,7 +811,7 @@ func _build_track_from_data() -> void:
 
 		var is_coop := (GameState.game_mode == "race_coop" or GameState.game_mode == "race_2v2")
 		var rival_ids: Array[String] = ["spring_bean", "comet_mini", "mud_hopper"]
-		var rival_offsets: Array[float] = [-3.0, 3.0, 0.0]
+		var rival_offsets: Array[float] = [-1.8, 1.8, 0.0]
 		var rival_speeds: Array[float] = [19.4, 20.4, 21.6]
 		var rival_teams: Array[int] = [0 if is_coop else 1, 1, 1]
 		var start_wp_base := 1 if raw_ai.is_empty() else 3
@@ -948,22 +963,23 @@ func _build_themed_backdrop() -> void:
 				col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				backdrop.add_child(col)
 
-			# Warm fiery orange-red ember underglow lights spaced around the lava cavern
-			var glow_spots := [
-				Vector3(0.0, 12.0, -45.0),
-				Vector3(96.0, 20.0, -35.0),
-				Vector3(82.0, 16.0, 58.0),
-				Vector3(-8.0, 11.0, 38.0),
-			]
-			for gp in glow_spots:
-				var ol := OmniLight3D.new()
-				ol.position = gp
-				ol.light_color = Color(1.0, 0.40, 0.10)
-				ol.light_energy = 1.35
-				ol.omni_range = 80.0
-				ol.omni_attenuation = 1.15
-				ol.shadow_enabled = false
-				backdrop.add_child(ol)
+			# Warm fiery orange-red ember underglow lights spaced around the lava cavern (desktop only on WebGL2)
+			if not OS.has_feature("web"):
+				var glow_spots := [
+					Vector3(0.0, 12.0, -45.0),
+					Vector3(96.0, 20.0, -35.0),
+					Vector3(82.0, 16.0, 58.0),
+					Vector3(-8.0, 11.0, 38.0),
+				]
+				for gp in glow_spots:
+					var ol := OmniLight3D.new()
+					ol.position = gp
+					ol.light_color = Color(1.0, 0.40, 0.10)
+					ol.light_energy = 1.35
+					ol.omni_range = 80.0
+					ol.omni_attenuation = 1.15
+					ol.shadow_enabled = false
+					backdrop.add_child(ol)
 
 		"forest":
 			# Extended lush grass ground skirt so no grey void appears at horizon

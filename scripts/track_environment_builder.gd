@@ -185,7 +185,8 @@ static func _make_tex_mat(key: String, tex_or_path: Variant, tint: Color, roughn
 	var m := StandardMaterial3D.new()
 	if tex != null:
 		m.albedo_texture = tex
-		PBR.apply_pbr_detail(m, tex, key, 2.2, 0.72, 0.55)
+		if not OS.has_feature("web"):
+			PBR.apply_pbr_detail(m, tex, key, 2.2, 0.72, 0.55)
 	m.albedo_color = tint
 	m.roughness = roughness
 	m.metallic = metallic
@@ -1174,18 +1175,19 @@ static func build_volcano_environment(track_holder: Node3D, env_inst: Node, road
 	if not lava_fall_xforms.is_empty():
 		_add_multimesh(root, box_m, lava_mat, lava_fall_xforms, false)
 
-	# Warm magma up-lighting OmniLight3D accents illuminating both the road and upper cavern ceiling/stalactites
-	var light_step := maxi(1, n / 8)
-	for li in range(0, n, light_step):
-		var lp := road_pts[li]
-		var ol := OmniLight3D.new()
-		ol.position = lp + Vector3(0.0, 10.5, 0.0)
-		ol.light_color = Color(1.0, 0.48, 0.16)
-		ol.light_energy = 2.15
-		ol.omni_range = 54.0
-		ol.omni_attenuation = 1.20
-		ol.shadow_enabled = false
-		root.add_child(ol)
+	# Warm magma up-lighting OmniLight3D accents (desktop only; WebGL2 avoids multi-OmniLight shader stalls)
+	if not OS.has_feature("web"):
+		var light_step := maxi(1, n / 8)
+		for li in range(0, n, light_step):
+			var lp := road_pts[li]
+			var ol := OmniLight3D.new()
+			ol.position = lp + Vector3(0.0, 10.5, 0.0)
+			ol.light_color = Color(1.0, 0.48, 0.16)
+			ol.light_energy = 2.15
+			ol.omni_range = 54.0
+			ol.omni_attenuation = 1.20
+			ol.shadow_enabled = false
+			root.add_child(ol)
 
 
 
@@ -2093,25 +2095,26 @@ static func build_neon_environment(track_holder: Node3D, env_inst: Node, road_pt
 	if not skyline_xforms.is_empty():
 		_add_multimesh(root, _get_neon_building_mesh(-1), null, skyline_xforms, false)
 
-	# 5 well-spaced non-shadow neon & streetlamp OmniLights for vivid reflections on wet asphalt
-	var neon_cols := [
-		Color(0.18, 0.88, 1.0),
-		Color(1.0, 0.24, 0.80),
-		Color(1.0, 0.78, 0.32),
-		Color(0.32, 0.76, 1.0),
-		Color(1.0, 0.34, 0.74),
-	]
-	for k in range(5):
-		var idx := (k * n) / 5
-		if idx < n:
-			var ol := OmniLight3D.new()
-			ol.position = road_pts[idx] + Vector3(0.0, 9.5, 0.0)
-			ol.light_color = neon_cols[k]
-			ol.light_energy = 1.10
-			ol.omni_range = 44.0
-			ol.omni_attenuation = 1.35
-			ol.shadow_enabled = false
-			root.add_child(ol)
+	# 5 well-spaced non-shadow neon & streetlamp OmniLights (desktop only; WebGL2 avoids multi-OmniLight shader stalls)
+	if not OS.has_feature("web"):
+		var neon_cols := [
+			Color(0.18, 0.88, 1.0),
+			Color(1.0, 0.24, 0.80),
+			Color(1.0, 0.78, 0.32),
+			Color(0.32, 0.76, 1.0),
+			Color(1.0, 0.34, 0.74),
+		]
+		for k in range(5):
+			var idx := (k * n) / 5
+			if idx < n:
+				var ol := OmniLight3D.new()
+				ol.position = road_pts[idx] + Vector3(0.0, 9.5, 0.0)
+				ol.light_color = neon_cols[k]
+				ol.light_energy = 1.10
+				ol.omni_range = 44.0
+				ol.omni_attenuation = 1.35
+				ol.shadow_enabled = false
+				root.add_child(ol)
 
 	_add_neon_free_props(root, road_pts, rights, fwds)
 	_add_neon_wet_polish(root, road_pts, rights, fwds)
@@ -2314,40 +2317,39 @@ static func _add_neon_wet_polish(root: Node3D, road_pts: Array[Vector3], rights:
 		var nm := _make_color_mat("neon_sign_blade_%d" % ci, sign_cols[ci], 0.16, 0.0, sign_cols[ci], 2.6)
 		_add_multimesh(root, box_m, nm, arr, false)
 
-	# Sparse steam vents at the curb (10 emitters, 14 soft puffs each).
+	# Sparse steam vents at the curb using CPUParticles3D (avoids WebGL2 GPUParticles3D shader compile stalls).
 	var steam_mat := StandardMaterial3D.new()
 	steam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	steam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	steam_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	steam_mat.albedo_color = Color(0.78, 0.86, 1.0, 0.10)
+	steam_mat.albedo_color = Color(0.78, 0.86, 1.0, 0.12)
 	var puff := SphereMesh.new()
 	puff.radius = 0.55
 	puff.height = 1.1
 	puff.radial_segments = 8
 	puff.rings = 5
 	puff.material = steam_mat
-	var steam_pm := ParticleProcessMaterial.new()
-	steam_pm.direction = Vector3(0, 1, 0)
-	steam_pm.spread = 14.0
-	steam_pm.initial_velocity_min = 0.65
-	steam_pm.initial_velocity_max = 1.25
-	steam_pm.gravity = Vector3(0, 0.32, 0)
-	steam_pm.damping_min = 0.4
-	steam_pm.damping_max = 0.8
-	steam_pm.scale_min = 0.75
-	steam_pm.scale_max = 1.7
-	for k in range(10):
-		var i := (k * n) / 10 + 4
+	var vent_count := 5 if OS.has_feature("web") else 10
+	for k in range(vent_count):
+		var i := (k * n) / vent_count + 4
 		if i >= n:
 			continue
 		var side := 1.0 if k % 2 == 0 else -1.0
-		var p := GPUParticles3D.new()
-		p.amount = 14
+		var p := CPUParticles3D.new()
+		p.amount = 10
 		p.lifetime = 2.6
-		p.preprocess = 2.6
-		p.process_material = steam_pm
-		p.draw_pass_1 = puff
-		p.visibility_aabb = AABB(Vector3(-4, -1, -4), Vector3(8, 7, 8))
+		p.preprocess = 1.2
+		p.direction = Vector3(0, 1, 0)
+		p.spread = 14.0
+		p.initial_velocity_min = 0.65
+		p.initial_velocity_max = 1.25
+		p.gravity = Vector3(0, 0.32, 0)
+		p.damping_min = 0.4
+		p.damping_max = 0.8
+		p.scale_amount_min = 0.75
+		p.scale_amount_max = 1.7
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.mesh = puff
 		p.position = road_pts[i] + rights[i] * (side * 7.4) + Vector3(0, 0.15, 0)
 		root.add_child(p)
 
@@ -2380,21 +2382,24 @@ static func _make_real_pbr_mat(key: String, base_id: String, tint: Color, uv_sca
 	var col_tex := _load_tex(PBR_ROLLOUT_DIR + base_id + "_Color.jpg")
 	if col_tex != null:
 		m.albedo_texture = col_tex
-	var norm_tex := _load_tex(PBR_ROLLOUT_DIR + base_id + "_NormalGL.jpg")
-	if norm_tex != null:
-		m.normal_enabled = true
-		m.normal_texture = norm_tex
-		m.normal_scale = 0.85
-	var rough_tex := _load_tex(PBR_ROLLOUT_DIR + base_id + "_Roughness.jpg") if rough_tex_on else null
-	if rough_tex != null:
-		m.roughness_texture = rough_tex
+	var web_fast := OS.has_feature("web")
+	if not web_fast:
+		var norm_tex := _load_tex(PBR_ROLLOUT_DIR + base_id + "_NormalGL.jpg")
+		if norm_tex != null:
+			m.normal_enabled = true
+			m.normal_texture = norm_tex
+			m.normal_scale = 0.85
+		var rough_tex := _load_tex(PBR_ROLLOUT_DIR + base_id + "_Roughness.jpg") if rough_tex_on else null
+		if rough_tex != null:
+			m.roughness_texture = rough_tex
 	m.albedo_color = tint
-	m.roughness = 1.0 if rough_tex_on else 0.92
+	m.roughness = 1.0 if (rough_tex_on and not web_fast) else 0.90
 	m.metallic = metallic
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
+	if not web_fast:
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
 	m.uv1_scale = Vector3(uv_scale, uv_scale, uv_scale)
-	if clearcoat > 0.0:
+	if clearcoat > 0.0 and not web_fast:
 		m.clearcoat_enabled = true
 		m.clearcoat = clearcoat
 		m.clearcoat_roughness = 0.18
@@ -2646,19 +2651,20 @@ static func apply_rollout_polish(track_holder: Node3D, track_id: String, road_pt
 			_set_visibility_range_recursive(inst, float(def[5]))
 			prop_count += 1
 
-	# 5. Themed accent lights (no shadows), spaced around the lap.
-	for k in range(4):
-		var idx := (k * n) / 4 + 3
-		if idx >= n:
-			continue
-		var ol := OmniLight3D.new()
-		ol.position = road_pts[idx] + Vector3(0.0, 8.5, 0.0)
-		ol.light_color = th["light"]
-		ol.light_energy = float(th["light_e"])
-		ol.omni_range = 40.0
-		ol.omni_attenuation = 1.30
-		ol.shadow_enabled = false
-		root.add_child(ol)
+	# 5. Themed accent lights (no shadows), spaced around the lap (skipped on WebGL2 mobile).
+	if not OS.has_feature("web"):
+		for k in range(4):
+			var idx := (k * n) / 4 + 3
+			if idx >= n:
+				continue
+			var ol := OmniLight3D.new()
+			ol.position = road_pts[idx] + Vector3(0.0, 8.5, 0.0)
+			ol.light_color = th["light"]
+			ol.light_energy = float(th["light_e"])
+			ol.omni_range = 40.0
+			ol.omni_attenuation = 1.30
+			ol.shadow_enabled = false
+			root.add_child(ol)
 	print("[Rollout] ", track_id, " aprons=", apron_xforms.size(), " facades=", facade_xforms.size(),
 		" scatter=", scatter_xforms.size(), " glow=", glow_xforms.size(), " cc0_props=", prop_count)
 

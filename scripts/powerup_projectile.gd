@@ -147,14 +147,15 @@ func _build_rocket_visuals() -> void:
 	_flame_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rocket_root.add_child(_flame_mesh)
 
-	# 7. Dynamic rocket exhaust glow light
-	_rocket_light = OmniLight3D.new()
-	_rocket_light.position = Vector3(0.0, 0.0, 0.75)
-	_rocket_light.light_color = Color(1.0, 0.56, 0.18)
-	_rocket_light.light_energy = 1.45
-	_rocket_light.omni_range = 7.5
-	_rocket_light.shadow_enabled = false
-	_rocket_root.add_child(_rocket_light)
+	# 7. Dynamic rocket exhaust glow light (desktop only; WebGL2 avoids multi-OmniLight stalls)
+	if not OS.has_feature("web"):
+		_rocket_light = OmniLight3D.new()
+		_rocket_light.position = Vector3(0.0, 0.0, 0.75)
+		_rocket_light.light_color = Color(1.0, 0.56, 0.18)
+		_rocket_light.light_energy = 1.45
+		_rocket_light.omni_range = 7.5
+		_rocket_light.shadow_enabled = false
+		_rocket_root.add_child(_rocket_light)
 
 	# 8. Smoke & spark exhaust trail
 	if _shared_smoke_curve == null:

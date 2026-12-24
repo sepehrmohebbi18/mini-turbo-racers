@@ -86,6 +86,10 @@ func _ready() -> void:
 	best_time_label.add_theme_font_size_override("font_size", 30)
 	controls_hint.add_theme_font_override("font", UITheme.get_body_font())
 	controls_hint.add_theme_font_size_override("font_size", 14)
+	if OS.has_feature("web"):
+		var bid := str(JavaScriptBridge.eval("window.__MTR_BUILD__ || ''", true))
+		if bid != "" and bid != "__MTR_BUILD_ID__":
+			controls_hint.text = controls_hint.text + "  •  v" + bid
 
 	car_info_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.07, 0.10, 0.24, 0.92), Color(1.0, 0.84, 0.26, 0.98), 999, 3, 34, 6))
 	controls_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.06, 0.10, 0.18, 0.82), Color(0.38, 0.52, 0.76, 0.62), 12, 2, 16, 5))

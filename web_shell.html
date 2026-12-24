@@ -2,8 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>$GODOT_PROJECT_NAME</title>
+<script>window.__MTR_BUILD__ = '';</script>
 $GODOT_HEAD_INCLUDE
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
@@ -53,6 +57,7 @@ $GODOT_HEAD_INCLUDE
   #pct { font-size:clamp(20px,4vw,30px); font-weight:900; color:#ffe64d; text-shadow:0 2px 0 rgba(0,0,0,.5); }
   #tip { font-size:clamp(13px,2.6vw,17px); color:#d8ccff; min-height:1.4em; text-align:center; padding:0 16px; }
   #status { font-size:13px; color:#8f86c9; letter-spacing:2px; text-transform:uppercase; }
+  #build-badge { position:absolute; right:12px; bottom:10px; font-size:11px; letter-spacing:1px; color:rgba(216,204,255,.55); }
 </style>
 </head>
 <body>
@@ -66,10 +71,11 @@ $GODOT_HEAD_INCLUDE
   <div id="pct">0%</div>
   <div id="tip"></div>
   <div id="status">Loading…</div>
+  <div id="build-badge"></div>
 </div>
-<script src="$GODOT_URL"></script>
 <script>
 (function () {
+  var GODOT_URL_STR = '$GODOT_URL';
   var tips = [
     'Tip: drift through corners to charge your boost!',
     'Tip: grab coins to unlock new cars in the garage.',
@@ -98,6 +104,142 @@ $GODOT_HEAD_INCLUDE
   var car = document.getElementById('car');
   var status = document.getElementById('status');
   var loading = document.getElementById('loading');
+  var badge = document.getElementById('build-badge');
+  var godotCfg = $GODOT_CONFIG;
+  var sizes = (godotCfg && godotCfg.fileSizes) || {};
+  var fallbackTag = (sizes['index.pck'] || '0') + '-' + (sizes['index.wasm'] || '0');
+  var assetVer = fallbackTag;
+
+  function cleanTag(raw) {
+    return String(raw || '').replace(/["'\s]/g, '').replace(/^W\//, '').replace(/[^a-zA-Z0-9._-]/g, '');
+  }
+
+  function clearStaleWebCaches() {
+    try {
+      if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          regs.forEach(function (r) { r.unregister().catch(function () {}); });
+        }).catch(function () {});
+      }
+      if ('caches' in window && caches.keys) {
+        caches.keys().then(function (keys) {
+          keys.forEach(function (k) { caches.delete(k).catch(function () {}); });
+        }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+
+  function reloadWithBuild(targetTag) {
+    if (!targetTag) return false;
+    var curUrl = new URL(window.location.href);
+    if (curUrl.searchParams.get('v') === targetTag) {
+      return false;
+    }
+    try {
+      if (sessionStorage.getItem('mtr_reloaded_build') === targetTag) {
+        return false;
+      }
+      sessionStorage.setItem('mtr_reloaded_build', targetTag);
+    } catch (e) {}
+    curUrl.searchParams.set('v', targetTag);
+    window.location.replace(curUrl.toString());
+    return true;
+  }
+
+  function headFresh(relUrl, timeoutMs) {
+    var cb = Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs) : null;
+    return fetch(relUrl + '?_=' + cb, {
+      method: 'HEAD',
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      if (timer) clearTimeout(timer);
+      return r;
+    }).catch(function () {
+      if (timer) clearTimeout(timer);
+      return null;
+    });
+  }
+
+  async function ensureFreshBuild() {
+    clearStaleWebCaches();
+    if (window.location.protocol === 'file:') {
+      window.__MTR_BUILD__ = assetVer;
+      if (badge) badge.textContent = 'v' + assetVer;
+      return true;
+    }
+    try {
+      var resPair = await Promise.all([
+        headFresh('./index.html', 2200),
+        headFresh('./index.pck', 2200)
+      ]);
+      var htmlRes = resPair[0];
+      var pckRes = resPair[1];
+      if (htmlRes && htmlRes.ok) {
+        var lmHdr = htmlRes.headers.get('last-modified') || '';
+        var htmlLM = lmHdr ? Date.parse(lmHdr) : 0;
+        var docLM = document.lastModified ? Date.parse(document.lastModified) : 0;
+        var htmlTag = cleanTag(htmlRes.headers.get('etag')) || (htmlLM > 0 ? String(Math.floor(htmlLM / 1000)) : '');
+        if (htmlLM > 0 && docLM > 0 && htmlLM > docLM + 2000 && htmlTag) {
+          status.textContent = 'Updating to latest build…';
+          if (reloadWithBuild(htmlTag)) {
+            return false;
+          }
+        }
+        if (pckRes && pckRes.ok) {
+          assetVer = cleanTag(pckRes.headers.get('etag')) || htmlTag || fallbackTag;
+        } else if (htmlTag) {
+          assetVer = htmlTag;
+        }
+      } else if (pckRes && pckRes.ok) {
+        assetVer = cleanTag(pckRes.headers.get('etag')) || fallbackTag;
+      }
+    } catch (e) {}
+
+    try { sessionStorage.removeItem('mtr_reloaded_build'); } catch (e) {}
+    window.__MTR_BUILD__ = assetVer;
+    if (badge) badge.textContent = 'v' + assetVer;
+    return true;
+  }
+
+  function installAssetCacheBuster(ver) {
+    if (!ver || window.location.protocol === 'file:') return;
+    var suffix = '?v=' + encodeURIComponent(ver);
+    function bustUrl(u) {
+      if (typeof u !== 'string') return u;
+      if (u.indexOf('?') !== -1 || u.indexOf('blob:') === 0 || u.indexOf('data:') === 0) return u;
+      if (/^(?:\.\/)?index\.(?:js|wasm|pck|audio(?:\.position)?\.worklet\.js|side\.wasm|icon\.png|apple-touch-icon\.png)$/.test(u)) {
+        return u + suffix;
+      }
+      return u;
+    }
+    var origFetch = window.fetch;
+    if (typeof origFetch === 'function') {
+      window.fetch = function (input, init) {
+        if (typeof input === 'string') {
+          input = bustUrl(input);
+        }
+        return origFetch.call(this, input, init);
+      };
+    }
+    if (window.AudioWorklet && AudioWorklet.prototype && AudioWorklet.prototype.addModule) {
+      var origAddModule = AudioWorklet.prototype.addModule;
+      AudioWorklet.prototype.addModule = function (moduleURL, options) {
+        return origAddModule.call(this, bustUrl(moduleURL), options);
+      };
+    }
+    var ico = document.getElementById('-gd-engine-icon');
+    if (ico && ico.getAttribute('href')) ico.setAttribute('href', bustUrl(ico.getAttribute('href')));
+  }
+
+  window.addEventListener('pageshow', function (ev) {
+    if (ev.persisted) {
+      ensureFreshBuild();
+    }
+  });
+
   var shown = 0;
   var lastProgressAt = performance.now();
   var engineFinished = false;
@@ -158,19 +300,37 @@ $GODOT_HEAD_INCLUDE
     }
   });
 
-  var engine = new Engine($GODOT_CONFIG);
-  engine.startGame({
-    canvas: canvas,
-    onProgress: setProgress
-  }).then(function () {
-    engineFinished = true;
-    clearInterval(creepTimer);
-    shown = 100;
-    renderProgress(100, 'Ready!');
-    setTimeout(function () {
-      loading.classList.add('done');
-      setTimeout(function () { loading.remove(); }, 600);
-    }, 120);
+  function loadEngineScript(url) {
+    return new Promise(function (resolve, reject) {
+      var sc = document.createElement('script');
+      sc.src = url;
+      sc.async = true;
+      sc.onload = resolve;
+      sc.onerror = function () { reject(new Error('Failed to load ' + url)); };
+      document.head.appendChild(sc);
+    });
+  }
+
+  ensureFreshBuild().then(function (ok) {
+    if (!ok) return;
+    installAssetCacheBuster(assetVer);
+    var scriptUrl = GODOT_URL_STR + (assetVer && window.location.protocol !== 'file:' ? '?v=' + encodeURIComponent(assetVer) : '');
+    return loadEngineScript(scriptUrl).then(function () {
+      var engine = new Engine(godotCfg);
+      return engine.startGame({
+        canvas: canvas,
+        onProgress: setProgress
+      });
+    }).then(function () {
+      engineFinished = true;
+      clearInterval(creepTimer);
+      shown = 100;
+      renderProgress(100, 'Ready!');
+      setTimeout(function () {
+        loading.classList.add('done');
+        setTimeout(function () { loading.remove(); }, 600);
+      }, 120);
+    });
   }).catch(function (err) {
     engineFinished = true;
     clearInterval(creepTimer);
